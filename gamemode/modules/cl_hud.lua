@@ -1,614 +1,333 @@
+---@class BWHUDPlayer : Player # Local player with the private readers installed by playerdata.
+---@field GetMoney fun(self: BWHUDPlayer): number|string|nil # Exact balance or nil before synchronization.
+---@field GetKarma fun(self: BWHUDPlayer): number|nil # Signed reputation or nil before synchronization.
+---@field GetLevel fun(self: BWHUDPlayer): number|nil # Current level or nil before synchronization.
+---@field GetExp fun(self: BWHUDPlayer): number|nil # Experience earned this level or nil before synchronization.
+---@field GetFaction? fun(self: BWHUDPlayer): BWFaction? # Current membership when the faction module is active.
+
+---@class BWHUD : BWModule # Draws the local profile, vitals and active weapon's ammunition.
+---@field avatar? BWHexAvatar # Manually painted portrait created on the first enabled layout.
+---@field ammoY? number # Top of the ammunition display in pixels, absent until the HUD is first enabled.
+--- The loader supplies MODULE in this file's private environment.
+---@diagnostic disable-next-line: undefined-global
 local MODULE = MODULE
 
 MODULE.Name = "HUD"
 MODULE.Author = "Brov3r"
-MODULE.Require = { "database" }
+MODULE.Dependencies = { "playerdata", "bigint" }
 
-local lvlIcon = Material("icon16/award_star_gold_3.png")
-local iconRepUp   = Material("icon16/thumb_up.png")
-local iconRepDown = Material("icon16/thumb_down.png")
-local heartMat = Material("icon16/heart.png")
-local powerMat = Material("icon16/lightning.png")
-local config   = BW.Config
-local hud      = config.HUD
-local colors   = config.Colors
-local animTime = hud.AnimTime
-local dim      = hud.Dimensions
-
-local HUD_FONT_MONEY         = "BW_HUD_Money"
-local HUD_FONT_STATS         = "BW_HUD_Stats"
-local HUD_FONT_AMMO          = "BW_HUD_Ammo"
-local HUD_FONT_AMMO_RESERVE  = "BW_HUD_AmmoReserve"
-
-local function RefreshHUDFonts(scale)
-    local family = (config.Fonts and config.Fonts[1]) or "Inter"
-
-    local function create(name, baseSize, weight)
-        surface.CreateFont(name, {
-            font = family,
-            size = math.max(8, math.floor(baseSize * scale + 0.5)),
-            extended = true,
-            weight = weight,
-            antialias = true
-        })
-    end
-
-    create(HUD_FONT_MONEY, 24, 900)
-    create(HUD_FONT_STATS, 18, 900)
-    create(HUD_FONT_AMMO, 28, 900)
-    create(HUD_FONT_AMMO_RESERVE, 18, 400)
-end
-
-local HiddenElementsLookup = {
-    ["CHudHealth"] = true, 
-    ["CHudBattery"] = true, 
-    ["CHudAmmo"] = true,
-    ["CHudSecondaryAmmo"] = true, 
-    ["CHudWeaponSelection"] = true,
+local hidden = {
+    CHudHealth = true,
+    CHudBattery = true,
+    CHudAmmo = true,
+    CHudSecondaryAmmo = true
 }
 
-function MODULE:Init()
-    local dim = BW.Config.HUD.Dimensions
+local levelIcon = Material("icon16/award_star_gold_3.png")
+local karmaUp = Material("icon16/thumb_up.png")
+local karmaDown = Material("icon16/thumb_down.png")
+local karmaNeutral = Material("icon16/heart.png")
 
-    self.Avatar = vgui.Create("HUDAvatar")
-    self.Avatar:SetSize(dim.Avatar, dim.Avatar)
-    self.Avatar:SetVisible(false)
-
-    self.Selector = vgui.Create("WeaponSelector")
-
-    self.CurrentWeapon = nil
-    self.LastWeapon = nil
-    self.LastW = 0
-    self.LastH = 0
-    self.LastScale = nil
-    self.HUDFontScale = BW.Utils.GetHUDScale()
-    RefreshHUDFonts(self.HUDFontScale)
-        
-    hook.Add("HUDShouldDraw", "BW_HideElements", function(name)
-        if HiddenElementsLookup[name] then return false end
-    end)
-
-    hook.Add("HUDPaint", "BW_HUDDraw", function()
-        if MODULE and MODULE.DrawHUD then
-            MODULE:DrawHUD()
-        end
-    end)
-
-    hook.Add("PostDrawTranslucentRenderables", "BW_DrawEntInfo3D", function()
-        if MODULE and MODULE.DrawEntInfo then
-            MODULE:DrawEntInfo()
-        end
-    end)
-
-    hook.Add("StartCommand", "BW_BlockInputWhenSelectorOpen", function(ply, cmd)
-        if MODULE and MODULE.BlockInputWhenSelectorOpen then
-            return MODULE:BlockInputWhenSelectorOpen(ply, cmd)
-        end
-       
-    end)
-
-    hook.Add("PlayerBindPress", "BW_WeaponSelector", function(ply, bind, pressed)
-        if MODULE and MODULE.WeaponSelectionDraw then
-            return MODULE:WeaponSelectionDraw(ply, bind, pressed)
-        end
-    end)
-
-    hook.Add("PreDrawHalos", "BW_EntityHighlight", function()
-        local ply = LocalPlayer()
-        if not IsValid(ply) then return end
-        
-        local tr = ply:GetEyeTrace()
-        local ent = tr.Entity
-        
-        if IsValid(ent) and not ent:IsPlayer() and ent:GetClass() ~= "prop_physics" and not ent:CreatedByMap() then
-            if tr.HitPos:DistToSqr(ply:GetShootPos()) < 100^2 then
-                halo.Add({ent}, BW.Config.Colors.Amber, 0.5, 0.5, 0.5, true, true )
-            end
-        end
-    end)
+local function pixels(value, scale)
+    return math.floor(value * scale + 0.5)
 end
 
-function MODULE:UpdateWeaponHistory()
-    local ply = LocalPlayer()
-    if not IsValid(ply) then return end
-    
-    local wepEnt = ply:GetActiveWeapon()
-    local currentClass = IsValid(wepEnt) and wepEnt:GetClass() or nil
-    
-    if currentClass ~= self.CurrentWeapon then
-        if self.CurrentWeapon then
-            self.LastWeapon = self.CurrentWeapon
-        end
-        self.CurrentWeapon = currentClass
-    end
-end
-
-function MODULE:GetReserveAmmo(ply)
-    if not IsValid(ply) then return 0 end
-    local wep = ply:GetActiveWeapon()
-    if not IsValid(wep) then return 0 end
-    local ammoType = wep:GetPrimaryAmmoType()
-    if ammoType < 0 then return 0 end
-    return ply:GetAmmoCount(ammoType)
-end
-
-function MODULE:ShouldShowAmmo(ply, weapon)
-    if not IsValid(weapon) then return false end
-    if not weapon.IsWeapon or not weapon:IsWeapon() then return false end
-
-    local class = weapon:GetClass()
-    if class == "weapon_physgun" or class == "gmod_tool" or class == "weapon_physcannon" then
-        return false
-    end
-
-    if (weapon:Clip1() or 0) <= 0 and self:GetReserveAmmo(ply) <= 0 then
-        return false
-    end
-
-    return true 
-end
-
-function MODULE:DrawHUD()
-    self:UpdateWeaponHistory()
-
-    local ply = LocalPlayer()
-    if not IsValid(ply) or not ply:Alive() then 
-        if IsValid(self.Avatar) then self.Avatar:SetVisible(false) end
-        return 
-    end
-
-    local wep = ply:GetActiveWeapon()
-    if IsValid(wep) and wep:GetClass() == "gmod_camera" then
-        if IsValid(self.Avatar) then self.Avatar:SetVisible(false) end
+local function layout(hud)
+    local settings = BW.Config.HUD
+    if not settings.Enabled then
+        hud.config = nil
         return
     end
 
-    local sh = ScrH()
-    local sw = ScrW()
-    local scale = BW.Utils.GetHUDScale()
-    local margin = hud.Margin * scale
-    local avatarSize = math.max(1, math.floor(dim.Avatar * scale + 0.5))
-
-    local resized = self.LastW ~= sw or self.LastH ~= sh or self.LastScale ~= scale
-    if resized then
-        self.LastW, self.LastH, self.LastScale = sw, sh, scale
-        self.LastPly = nil
-
-        if self.HUDFontScale ~= scale then
-            RefreshHUDFonts(scale)
-            self.HUDFontScale = scale
-        end
-
-        if IsValid(self.Avatar) then
-            self.Avatar:SetSize(avatarSize, avatarSize)
-            self.Avatar:SetPos(margin, sh - avatarSize - margin)
-            self.Avatar:InvalidateLayout(true)
-        end
+    -- A config refresh can enable the HUD after the module has already started.
+    local avatar = hud.avatar
+    if not IsValid(avatar) then
+        avatar = vgui.Create("BWHexAvatar")
+        avatar:SetPaintedManually(true)
+        hud.avatar = avatar
+    end
+    local w, h = ScrW(), ScrH()
+    local dim = settings.Dimensions
+    local styles = BW.Loader.Fonts.HUD
+    local target = math.min(w / 1280, h / 1080)
+    local style = styles[1]
+    for i = 2, #styles do
+        if math.abs(styles[i].Scale - target) < math.abs(style.Scale - target) then style = styles[i] end
     end
 
-    if IsValid(self.Avatar) then
-        if self.LastPly ~= ply then
-            self.Avatar:SetPlayer(ply, avatarSize)
-            self.LastPly = ply
-        end
-        self.Avatar:SetVisible(true)
-    end
+    local scale = style.Scale
+    local margin = pixels(settings.Margin, scale)
+    local size = pixels(dim.Avatar, scale)
+    local top = h - margin - size
+    hud.config, hud.fonts, hud.style = BW.Config, styles, style
+    hud.x, hud.y = margin * 2 + size, top + pixels(5, scale)
+    hud.available = math.max(1, w - hud.x - margin)
+    hud.armorWidth = math.min(hud.available, pixels(dim.ArmorBarW, scale))
+    hud.healthWidth = math.min(hud.available, pixels(dim.HealthBarW, scale))
+    hud.armorHeight, hud.healthHeight = pixels(dim.ArmorBarH, scale), pixels(dim.HealthBarH, scale)
+    hud.armorY = hud.y + pixels(26, scale)
+    hud.healthY = hud.armorY + hud.armorHeight + pixels(4, scale)
+    hud.statsY = hud.healthY + hud.healthHeight + pixels(6, scale)
+    hud.iconSize, hud.gap = pixels(dim.IconSize, scale), pixels(4, scale)
+    hud.shadow, hud.smallShadow = pixels(2, scale), pixels(1, scale)
+    hud.ammoX, hud.ammoY = w - margin, h - pixels(90, scale)
+    hud.reserveY = hud.ammoY + pixels(32, scale)
+    hud.allyWidth = pixels(dim.AllyRowW, scale)
+    hud.allyHeight = pixels(dim.AllyRowH, scale)
+    hud.allyLeft = hud.ammoX - hud.allyWidth
+    hud.allyBarWidth = hud.allyWidth - 4 * hud.gap
+    hud.allyArmorHeight = pixels(4, scale)
+    hud.allyHealthHeight = pixels(6, scale)
+    hud.allyGroup, hud.allyIDs, hud.allyRows = nil, {}, {}
+    for i = 1, BW.Config.Factions.MaxMembers - 1 do hud.allyRows[i] = {} end
+    hud.balanceText, hud.levelText, hud.karmaText, hud.reserveText = nil, nil, nil, nil
 
-    local currentXP = ply.GetXP and ply:GetXP() or 0
-    local maxXP     = ply.GetMaxXP and ply.GetMaxXP(ply) or 0
-    local smoothXP  = BW.Utils.SmoothValue("hud_xp", currentXP, animTime)
-    local xpProgress = 0
-    if BW.Utils.IsFinite(maxXP) and maxXP > 0 and BW.Utils.IsFinite(smoothXP) then
-        xpProgress = math.Clamp(smoothXP / maxXP, 0, 1)
-    end
-    if IsValid(self.Avatar) then self.Avatar.XPProgress = xpProgress end
+    --- The registered hex avatar extends the generic VGUI panel with an experience border.
+    ---@cast avatar BWHexAvatar
+    avatar:SetSize(size, size)
+    avatar:SetPos(margin, top)
+    avatar:SetBorderWidth(pixels(dim.AvatarExpWidth, scale))
+    avatar:InvalidateLayout(true)
+end
 
-    local blockTop = sh - margin - avatarSize + 5 * scale
-    local barX     = margin * 2 + avatarSize
-    local barMaxW  = math.max(1, sw - barX - margin)
-    local healthBarW = math.min(dim.HealthBarW * scale, barMaxW)
-    local healthBarH = dim.HealthBarH * scale
-    local armorBarW  = math.min(dim.ArmorBarW * scale, barMaxW)
-    local armorBarH  = dim.ArmorBarH * scale
-    local shadowOffset = math.max(1, 2 * scale)
-    local smallShadowOffset = math.max(1, scale)
+local function shadowed(text, font, x, y, color, offset, align)
+    draw.SimpleText(text, font, x + offset, y + offset, BW.Config.Palette.Black, align, TEXT_ALIGN_TOP)
+    draw.SimpleText(text, font, x, y, color, align, TEXT_ALIGN_TOP)
+end
 
-    local smoothMoney = BW.Utils.SmoothValue("money", ply.GetMoney and ply:GetMoney() or 0, animTime)
-    local moneyString = BW.Utils.NumWithSep(math.floor(smoothMoney))
-    local moneyText = config.Economy.Currency .. moneyString
-    local moneyMaxWidth = math.max(1, sw - barX - margin)
-    surface.SetFont(HUD_FONT_MONEY)
-    if surface.GetTextSize(moneyText) > moneyMaxWidth then
-        moneyText = config.Economy.Currency .. BW.Utils.CompactNum(math.floor(smoothMoney))
-        if surface.GetTextSize(moneyText) > moneyMaxWidth then
-            moneyText = BW.Utils.TruncateText(moneyText, HUD_FONT_MONEY, moneyMaxWidth)
-        end
-    end
-    BW.Utils.DrawShadowedText(moneyText, HUD_FONT_MONEY, barX, blockTop, colors.White, colors.Black, shadowOffset, shadowOffset, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
+local function icon(material, x, y, size)
+    surface.SetMaterial(material)
+    surface.SetDrawColor(BW.Config.Palette.White)
+    surface.DrawTexturedRect(x, y, size, size)
+end
 
-    local armorBarY = blockTop + 26 * scale
-    local smoothArmor = BW.Utils.SmoothValue("hud_armor", ply:Armor(), animTime)
-    BW.Utils.DrawProgressBar(barX, armorBarY, armorBarW, armorBarH,
-        smoothArmor, 0, ply:GetMaxArmor(), colors.Cyan, colors.DarkGray)
+local function smooth(current, target, step)
+    if not current or math.abs(target - current) < 0.001 then return target end
+    local value = current + (target - current) * step
+    -- At large balances a fractional step can round back to the same integer forever.
+    if step > 0 and value == current then return target end
+    return value
+end
 
-    local healthBarY = armorBarY + armorBarH + 4 * scale
-    local smoothHealth = BW.Utils.SmoothValue("hud_health", ply:Health(), animTime)
-    BW.Utils.DrawProgressBar(barX, healthBarY, healthBarW, healthBarH,
-        smoothHealth, 0, ply:GetMaxHealth(), colors.White, colors.DarkGray)
-
-    local statsY   = healthBarY + healthBarH + 6 * scale
-    local iconSize = dim.IconSize * scale
-    local spacing  = 4 * scale
-    local fontName = HUD_FONT_STATS
-
-    surface.SetFont(fontName)
-
-    local currentLvl = ply.GetLevel and ply:GetLevel() or 1
-    local levelStr   = tostring(currentLvl)
-
-    surface.SetMaterial(lvlIcon)
-    surface.SetDrawColor(255, 255, 255, 255)
-    surface.DrawTexturedRect(barX, statsY, iconSize, iconSize)
-    BW.Utils.DrawShadowedText(levelStr, fontName, barX + iconSize + spacing, statsY - smallShadowOffset,
-        colors.White, colors.Black, smallShadowOffset, smallShadowOffset, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
-
-    local currentRep = ply.GetReputation and ply:GetReputation() or 100
-    local repStr     = tostring(currentRep)
-    local rightEdge  = barX + healthBarW
-    local repW       = surface.GetTextSize(repStr)
-
-    local repIcon = heartMat
-    if currentRep > 0 then
-        repIcon = iconRepUp
-    elseif currentRep < 0 then
-        repIcon = iconRepDown
-    end
-
-    local repIconX = math.max(barX, rightEdge - repW - spacing - iconSize)
-    surface.SetMaterial(repIcon)
-    surface.SetDrawColor(255, 255, 255, 255)
-    surface.DrawTexturedRect(repIconX, statsY, iconSize, iconSize)
-    BW.Utils.DrawShadowedText(repStr, fontName, rightEdge, statsY - smallShadowOffset,
-        colors.White, colors.Black, smallShadowOffset, smallShadowOffset, TEXT_ALIGN_RIGHT, TEXT_ALIGN_TOP)
-
-
-    local weapon = ply:GetActiveWeapon()
-    if self:ShouldShowAmmo(ply, weapon) then
-        local ammo = self:GetReserveAmmo(ply)
-        local clip = weapon:Clip1() or -1
-        
-        local isCliplessWeapon = clip == -1 and ammo > 0
-        
-        local displayClip, displayReserve
-        if isCliplessWeapon then
-            displayClip = ammo
-            displayReserve = 0
-        else
-            displayClip = math.Max(clip, 0)
-            displayReserve = ammo
-        end
-
-        local smoothClip = BW.Utils.SmoothValue("clip", displayClip, animTime)
-        local smoothReserve = BW.Utils.SmoothValue("reserve", displayReserve, animTime)
-
-        local ammoRight = sw - margin
-        local ammoY = sh - 90 * scale
-
-        local clipColor, reserveColor
-        if smoothClip <= 5 and smoothClip > 0 then
-            clipColor = colors.Orange
-        elseif smoothClip <= 0 then
-            clipColor = colors.Red
-        else
-            clipColor = colors.White
-        end
-
-        if smoothReserve <= 0 then
-            reserveColor = colors.Grey
-        else
-            reserveColor = colors.LightGray
-        end
-
-        BW.Utils.DrawShadowedText(tostring(math.floor(smoothClip)), HUD_FONT_AMMO,
-            ammoRight, ammoY,
-            clipColor, colors.Black, shadowOffset, shadowOffset, TEXT_ALIGN_RIGHT, TEXT_ALIGN_TOP)
-
-        BW.Utils.DrawShadowedText("/ " .. tostring(math.floor(smoothReserve)), HUD_FONT_AMMO_RESERVE,
-            ammoRight, ammoY + 32 * scale,
-            reserveColor, colors.Black, smallShadowOffset, smallShadowOffset, TEXT_ALIGN_RIGHT, TEXT_ALIGN_TOP)
-
+local function bar(x, y, width, height, fraction, color)
+    surface.SetDrawColor(BW.Config.Palette.Gray800)
+    surface.DrawRect(x, y, width, height)
+    local filled = pixels(width, fraction)
+    if filled > 0 then
+        surface.SetDrawColor(color)
+        surface.DrawRect(x, y, filled, height)
     end
 end
 
-function MODULE:DrawEntInfo()
-    local ply = LocalPlayer()
-    if not IsValid(ply) or not ply:Alive() then return end
+-- Keep synchronized BigInt strings exact and limit work on very long balances.
+local function formatBalance(hud, value)
+    local text = BW.Config.Text.HUD
+    if value == nil then return text.Loading end
+    local economy = BW.Config.Economy
+    local big = BW.Loader.Modules.bigint
+    --- The loader guarantees the bigint dependency is active before the first frame.
+    ---@cast big BWBigInt
+    local digits = big.Decimal(value)
+    local parts = hud.balanceParts
+    parts.currency = economy.Currency
+    if #digits <= 64 then
+        local first = (#digits - 1) % 3 + 1
+        local groups = digits:sub(first + 1):gsub("(%d%d%d)", economy.Separator .. "%1")
+        parts.amount = digits:sub(1, first) .. groups
+        local formatted = string.Interpolate(text.Balance, parts)
+        surface.SetFont(hud.style.Money)
+        if surface.GetTextSize(formatted) <= hud.available then return formatted end
+    end
+    parts.first, parts.fraction, parts.exponent = digits:sub(1, 1), digits:sub(2, 4), #digits - 1
+    parts.amount = string.Interpolate(text.CompactAmount, parts)
+    return string.Interpolate(text.Balance, parts)
+end
 
-    local tr = ply:GetEyeTrace()
-    local ent = tr.Entity
+local function drawStatus(hud, ply, step)
+    local palette, style = BW.Config.Palette, hud.style
+    local level, exp = ply:GetLevel(), ply:GetExp()
+    local progress = 0
+    if level and level >= BW.Config.Database.Tables.Profile.Fields.Level.Max then
+        progress = 1
+    elseif level and exp then
+        local required = BW.Config.Progression.MaxExp(level + 1)
+        if required > 0 then progress = math.Clamp(exp / required, 0, 1) end
+    end
+    if hud.level ~= level or not hud.levelText then
+        hud.level, hud.levelText = level, level and tostring(level) or BW.Config.Text.HUD.Loading
+        hud.progress = nil
+    end
+    hud.progress = smooth(hud.progress, progress, step)
+    hud.avatar:SetProgress(hud.progress)
+    hud.avatar:PaintManual()
 
-    self.CurrentEnt = self.CurrentEnt or nil
-    self.CurrentAlpha = self.CurrentAlpha or 0
-    self.OldEnt = self.OldEnt or nil
-    self.OldAlpha = self.OldAlpha or 0
-    self.LoseTime = self.LoseTime or 0
-
-    local delayTime = 2.0 -- Держится 2 секунды после отвода взгляда
-    local fadeSpeed = 1.5 * FrameTime() -- Плавная скорость исчезновения/появления (~0.6-0.8 сек)
-
-    local isValidTarget = IsValid(ent) 
-        and not ent:IsPlayer() 
-        and not ent:IsWorld() 
-        and tr.HitPos:DistToSqr(ply:GetShootPos()) <= BW.Config.HUD.DrawEntInfoDistance ^ 2
-
-    if isValidTarget then
-        if ent ~= self.CurrentEnt then
-            self.OldEnt = self.CurrentEnt
-            self.OldAlpha = self.CurrentAlpha
-            self.CurrentEnt = ent
-            self.CurrentAlpha = 0
-        end
-        self.CurrentAlpha = math.Approach(self.CurrentAlpha, 1, fadeSpeed)
-        self.LoseTime = CurTime() + delayTime
+    local money = ply:GetMoney()
+    -- Only animate balances that can be represented as exact Lua integers.
+    if type(money) == "number" then
+        hud.displayMoney = smooth(hud.displayMoney, money, step)
+        money = math.floor(hud.displayMoney)
     else
-        if CurTime() < self.LoseTime then
-            self.CurrentAlpha = math.Approach(self.CurrentAlpha, 1, fadeSpeed)
-        else
-            self.CurrentAlpha = math.Approach(self.CurrentAlpha, 0, fadeSpeed)
+        hud.displayMoney = nil
+    end
+    if hud.balance ~= money or not hud.balanceText then
+        hud.balance, hud.balanceText = money, formatBalance(hud, money)
+    end
+    shadowed(hud.balanceText, style.Money, hud.x, hud.y, palette.White, hud.shadow, TEXT_ALIGN_LEFT)
+
+    local armor = math.Clamp(ply:Armor() / math.max(1, ply:GetMaxArmor()), 0, 1)
+    local health = math.Clamp(ply:Health() / math.max(1, ply:GetMaxHealth()), 0, 1)
+    hud.armor = smooth(hud.armor, armor, step)
+    hud.health = smooth(hud.health, health, step)
+    bar(hud.x, hud.armorY, hud.armorWidth, hud.armorHeight, hud.armor, palette.Cyan)
+    bar(hud.x, hud.healthY, hud.healthWidth, hud.healthHeight, hud.health, palette.White)
+
+    local karma = ply:GetKarma()
+    if hud.karma ~= karma or not hud.karmaText then
+        hud.karma, hud.karmaText = karma, karma and tostring(karma) or BW.Config.Text.HUD.Loading
+        hud.karmaIcon = karmaNeutral
+        if karma and karma > 0 then hud.karmaIcon = karmaUp end
+        if karma and karma < 0 then hud.karmaIcon = karmaDown end
+        surface.SetFont(style.Stats)
+        hud.karmaWidth = surface.GetTextSize(hud.karmaText)
+    end
+
+    local right = hud.x + hud.healthWidth
+    local textY = hud.statsY - hud.smallShadow
+    icon(levelIcon, hud.x, hud.statsY, hud.iconSize)
+    shadowed(hud.levelText, style.Stats, hud.x + hud.iconSize + hud.gap, textY, palette.White, hud.smallShadow, TEXT_ALIGN_LEFT)
+    icon(hud.karmaIcon, right - hud.karmaWidth - hud.gap - hud.iconSize, hud.statsY, hud.iconSize)
+    shadowed(hud.karmaText, style.Stats, right, textY, palette.White, hud.smallShadow, TEXT_ALIGN_RIGHT)
+end
+
+local function drawAmmo(hud, ply, weapon, step)
+    -- Avoid interpolating between the magazine sizes of unrelated weapons.
+    if hud.weapon ~= weapon then
+        hud.weapon, hud.clip, hud.reserve = weapon, nil, nil
+    end
+    if not IsValid(weapon) or weapon.DrawAmmo == false then return end
+    local class = weapon:GetClass()
+    if class == "weapon_physgun" or class == "weapon_physcannon" or class == "gmod_tool" then return end
+
+    local ammoType = weapon:GetPrimaryAmmoType()
+    local reserve = ammoType >= 0 and ply:GetAmmoCount(ammoType) or 0
+    local clip = weapon:Clip1()
+    if clip <= 0 and reserve <= 0 then
+        hud.clip, hud.reserve = nil, nil
+        return
+    end
+    if clip < 0 then clip, reserve = reserve, 0 end
+    hud.clip, hud.reserve = smooth(hud.clip, clip, step), smooth(hud.reserve, reserve, step)
+
+    local palette = BW.Config.Palette
+    local rounds, spare = math.floor(hud.clip), math.floor(hud.reserve)
+    local tint = palette.White
+    if rounds <= BW.Config.HUD.LowAmmo then tint = palette.Orange end
+    if rounds == 0 then tint = palette.Red end
+    local reserveTint = spare == 0 and palette.Gray500 or palette.Gray200
+    if hud.reserveParts.count ~= spare or not hud.reserveText then
+        hud.reserveParts.count = spare
+        hud.reserveText = string.Interpolate(BW.Config.Text.HUD.AmmoReserve, hud.reserveParts)
+    end
+    shadowed(tostring(rounds), hud.style.Ammo, hud.ammoX, hud.ammoY, tint, hud.shadow, TEXT_ALIGN_RIGHT)
+    shadowed(hud.reserveText, hud.style.AmmoReserve, hud.ammoX, hud.reserveY, reserveTint, hud.smallShadow, TEXT_ALIGN_RIGHT)
+end
+
+-- Match the local HUD's bar order and colors. A missing first sample leaves both tracks empty.
+local function drawAlly(hud, row, name, vitals, y)
+    local font, gap, palette = hud.style.AmmoReserve, hud.gap, BW.Config.Palette
+    if row.name ~= name then
+        row.name, row.label = name, BW.MenuUI.Fit(name, font, hud.allyBarWidth)
+    end
+    local x = hud.allyLeft + 2 * gap
+    local healthY = y + hud.allyHeight - 2 * gap - hud.allyHealthHeight
+    local armorY = healthY - gap - hud.allyArmorHeight
+    draw.RoundedBox(gap, hud.allyLeft, y, hud.allyWidth, hud.allyHeight, BW.Config.Colors.AllyRow)
+    draw.SimpleText(row.label, font, x + hud.allyBarWidth, (y + armorY) / 2, palette.White, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
+    bar(x, armorY, hud.allyBarWidth, hud.allyArmorHeight, vitals and vitals.Armor or 0, palette.Cyan)
+    bar(x, healthY, hud.allyBarWidth, hud.allyHealthHeight, vitals and vitals.Health or 0, palette.White)
+end
+
+local function drawAllies(hud, ply)
+    local group = ply.GetFaction and ply:GetFaction()
+    local ids = hud.allyIDs
+    if group ~= hud.allyGroup then
+        hud.allyGroup = group
+        for i = #ids, 1, -1 do
+            hud.allyRows[i].player = nil
+            ids[i] = nil
+        end
+        if group then
+            local own = ply:UserID()
+            for uid in pairs(group.Members) do
+                if uid ~= own and #ids < #hud.allyRows then ids[#ids + 1] = uid end
+            end
+            table.sort(ids)
         end
     end
+    if not group then return end
 
-    if self.OldEnt and self.OldAlpha > 0 then
-        self.OldAlpha = math.Approach(self.OldAlpha, 0, fadeSpeed)
-        if self.OldAlpha <= 0.01 then
-            self.OldEnt = nil
+    local y = hud.ammoY - hud.gap * 3
+    for i = #ids, 1, -1 do
+        local row, uid = hud.allyRows[i], ids[i]
+        if not IsValid(row.player) or row.player:UserID() ~= uid then row.player = Player(uid) end
+        if IsValid(row.player) then
+            y = y - hud.allyHeight
+            if y < 0 then break end
+            drawAlly(hud, row, row.player:Nick(), group.Vitals and group.Vitals[uid], y)
+            y = y - hud.gap
         end
     end
-
-    if self.CurrentAlpha < 0.01 and not isValidTarget and CurTime() >= self.LoseTime then
-        self.CurrentEnt = nil
-    end
-
-    if self.OldEnt and self.OldAlpha > 0.01 then
-        self:DrawTargetInfo(self.OldEnt, self.OldAlpha)
-    end
-
-    if self.CurrentEnt and self.CurrentAlpha > 0.01 then
-        self:DrawTargetInfo(self.CurrentEnt, self.CurrentAlpha)
-    end
 end
 
-local function FormatEnergy(value)
-    if BW.Power and type(BW.Power.FormatEnergy) == "function" then
-        return BW.Power.FormatEnergy(value)
-    end
-    return tostring(math.floor(tonumber(value) or 0))
-end
-
-local function GetPowerInfo(ent)
-    if not IsValid(ent) or type(ent.GetNWFloat) ~= "function" then return nil end
-
-    local capacity = tonumber(ent:GetNWFloat("BW_PowerCapacity", 0)) or 0
-    if capacity <= 0 then return nil end
-
-    local stored = math.max(0, tonumber(ent:GetNWFloat("BW_PowerStored", 0)) or 0)
-    return math.min(stored, capacity), capacity
-end
-
-function MODULE:DrawTargetInfo(targetEnt, alpha)
+local function visiblePlayer(hud)
+    if not BW.Config.HUD.Enabled then return end
     local ply = LocalPlayer()
-    if not IsValid(targetEnt) or alpha < 0.01 then return end
-
-    local alphaByte = math.floor(alpha * 255)
-    
-    local function GetAlphaColor(col)
-        return Color(col.r, col.g, col.b, (col.a or 255) * alpha)
-    end
-
-    local textColor = Color(255, 255, 255, alphaByte)
-    local shadowColor = Color(0, 0, 0, alphaByte)
-    local barBgColor = GetAlphaColor(colors.DarkGray)
-    local barFgColor = GetAlphaColor(colors.White)
-
-    local ownerName = Translate("HUD.OwnerUnknown", "Unknown")
-    if targetEnt.CPPIGetOwner then
-        local cppiOwner, cppiOwnerID = targetEnt:CPPIGetOwner()
-        if IsValid(cppiOwner) and cppiOwner:IsPlayer() then
-            ownerName = cppiOwner:Nick()
-        elseif cppiOwnerID == "World" or (IsValid(cppiOwner) and cppiOwner:IsWorld()) then
-            ownerName = Translate("HUD.WorldText", "World")
-        elseif targetEnt:CreatedByMap() then
-            ownerName = Translate("HUD.WorldText", "World")
-        end
-    elseif IsValid(targetEnt.Owner) then
-        ownerName = targetEnt.Owner:Nick()
-    end
-
-    if ownerName == Translate("HUD.OwnerUnknown", "Unknown") then
-        local class = targetEnt:GetClass()
-        if class:find("^func_") or class == "prop_static" or class == "prop_dynamic" or class == "prop_dynamic_override" then
-            ownerName = Translate("HUD.WorldText", "World")
-        end
-    end
-
-    local maxHP = targetEnt:GetMaxHealth()
-    local currentHP = math.max(0, targetEnt:Health())
-    local textFont = "Inter14"
-
-    local obbMins, obbMaxs = targetEnt:OBBMins(), targetEnt:OBBMaxs()
-    local height = obbMaxs.z - obbMins.z
-    local isSmall = height < 25 
-
-    local obbCenter = targetEnt:OBBCenter()
-    local pos = targetEnt:LocalToWorld(obbCenter)
-
-    if isSmall then
-        pos = pos + Vector(0, 0, (height / 2) + 5)
-    end
-
-    local ang = ply:EyeAngles()
-    ang:RotateAroundAxis(ang:Up(), -90)
-    ang:RotateAroundAxis(ang:Forward(), 90)
-
-    local scale = 0.12
-
-    cam.Start3D2D(pos, ang, scale)
-        cam.IgnoreZ(true)
-
-        if maxHP > 1 then
-            local barW = 210
-            local barH = 5
-            local barX = -barW / 2
-            local barY = 0
-            
-            local hpString = string.format("%i/%i", currentHP, maxHP)
-            local ownerString = string.format("%s: %s", Translate("HUD.OwnerLabel", "Owner"), BW.Utils.TruncateText(ownerName, textFont, 85))
-            
-            surface.SetFont(textFont)
-            local hpW, hpH = surface.GetTextSize(hpString)
-            
-            local iconSize = 12
-            local iconGap = 4
-            
-            local iconX = (barX + barW) - iconSize
-            local iconY = (barY - 2) - iconSize
-
-            surface.SetMaterial(heartMat)
-            surface.SetDrawColor(255, 255, 255, alphaByte)
-            surface.DrawTexturedRect(iconX, iconY, iconSize, iconSize)
-
-            BW.Utils.DrawProgressBar(barX, barY, barW, barH, currentHP, 0, maxHP, barFgColor, barBgColor)
-           
-            BW.Utils.DrawShadowedText(ownerString, textFont, barX, barY - 2, textColor, shadowColor, 1, 1, TEXT_ALIGN_LEFT, TEXT_ALIGN_BOTTOM)
-            BW.Utils.DrawShadowedText(hpString, textFont, barX + barW - iconSize - iconGap, barY - 2, textColor, shadowColor, 1, 1, TEXT_ALIGN_RIGHT, TEXT_ALIGN_BOTTOM)
-
-            local powerStored, powerCapacity = GetPowerInfo(targetEnt)
-            if powerCapacity then
-                local energyBarY = barY + barH + 7
-                local energyBarH = 4
-                local energyTextY = energyBarY + energyBarH + 2
-                local energyString = FormatEnergy(powerStored) .. "/" .. FormatEnergy(powerCapacity)
-
-                BW.Utils.DrawProgressBar(barX, energyBarY, barW, energyBarH,
-                    powerStored, 0, powerCapacity, GetAlphaColor(colors.Cyan), barBgColor)
-
-                surface.SetMaterial(powerMat)
-                surface.SetDrawColor(255, 255, 255, alphaByte)
-                surface.DrawTexturedRect(iconX, energyTextY, iconSize, iconSize)
-                BW.Utils.DrawShadowedText(energyString, textFont, iconX - iconGap, energyTextY,
-                    textColor, shadowColor, 1, 1, TEXT_ALIGN_RIGHT, TEXT_ALIGN_TOP)
-            end
-        else
-            local ownerString = string.format("%s: %s", Translate("HUD.OwnerLabel", "Owner"), BW.Utils.TruncateText(ownerName, textFont, 120))
-            
-            surface.SetFont(textFont)
-            local textW, textH = surface.GetTextSize(ownerString)
-            local textY = -textH / 2
-
-            BW.Utils.DrawShadowedText(ownerString, textFont, 0, textY, textColor, shadowColor, 1, 1, TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP)
-
-            surface.SetDrawColor(colors.White.r, colors.White.g, colors.White.b, 220 * alpha)
-            surface.DrawRect(-textW / 2, textY + textH + 2, textW, 1)
-
-            surface.SetDrawColor(0, 0, 0, 200 * alpha)
-            surface.DrawRect(-textW / 2, textY + textH + 3, textW, 1)
-        end
-        cam.IgnoreZ(false)
-    cam.End3D2D()
-end
-
-function MODULE:WeaponSelectionDraw(ply, bind, pressed)
-    if not pressed or not ply:Alive() then return end
-    
-    local isWeaponBind = bind == "+attack" 
-                      or bind == "lastinv" 
-                      or bind == "invprev" 
-                      or bind == "invnext"
-                      or string.match(bind, "^slot(%d+)$") ~= nil
-    
-    if not isWeaponBind then
+    --- The playerdata dependency installs readers for private fields on the player metatable.
+    ---@cast ply BWHUDPlayer
+    if not IsValid(ply) or not ply:Alive() then
+        hud.player = nil
         return
     end
+    local weapon = ply:GetActiveWeapon()
+    if IsValid(weapon) and weapon:GetClass() == "gmod_camera" then return end
 
-    if not IsValid(self.Selector) then
-        self.Selector = vgui.Create("WeaponSelector")
-    end
-
-    local isSelectorOpen = IsValid(self.Selector) and (self.Selector.TargetAlpha or 0) > 0
-
-    if not isSelectorOpen and (ply:KeyDown(IN_ATTACK) or ply:KeyDown(IN_ATTACK2)) then
-        return
-    end
-
-    if bind == "+attack" and isSelectorOpen then
-        surface.PlaySound("common/wpn_select.wav")
-        
-        if IsValid(self.Selector) and self.Selector.Weapons and self.Selector.Weapons[self.Selector.Selected] then
-            local wep = self.Selector.Weapons[self.Selector.Selected]
-            if IsValid(wep) then
-                RunConsoleCommand("use", wep:GetClass())
-            end
-        end
-        
-        self.Selector.TargetAlpha = 0
-        return true 
-    end
-
-    if bind == "lastinv" then
-        self.Selector.TargetAlpha = 0
-        
-        if self.LastWeapon then
-            RunConsoleCommand("use", self.LastWeapon)
-        else
-            RunConsoleCommand("lastinv")
-        end
-        
-        return true 
-    end
-
-    if bind == "invprev" or bind == "invnext" then
-        self.Selector:ShowSelector()
-        
-        local weapons = self.Selector.Weapons
-        if weapons and #weapons > 0 then
-            local count = #weapons
-            local old = self.Selector.Selected or 1
-            local dir = (bind == "invnext") and 1 or -1
-            
-            if dir > 0 then
-                self.Selector:SetSelected((old % count) + 1)
-            else
-                self.Selector:SetSelected((old == 1) and count or (old - 1))
-            end
-        end
-        
-        return true 
-    end
-
-    local slotNum = tonumber(string.match(bind, "^slot(%d+)$"))
-    if slotNum then
-        self.Selector:ShowSelector()
-        
-        local weapons = self.Selector.Weapons
-        if weapons and #weapons > 0 then
-            local count = #weapons
-            local target = (slotNum == 0) and 10 or slotNum
-            self.Selector:SetSelected(((target - 1) % count) + 1, true)
-        end
-        
-        return true 
-    end
-
-    return
+    if hud.config ~= BW.Config or hud.fonts ~= BW.Loader.Fonts.HUD then layout(hud) end
+    return ply, weapon
 end
 
-function MODULE:BlockInputWhenSelectorOpen(ply, cmd)
-    if ply ~= LocalPlayer() then return end
-        
-    local selector = self.Selector
-    if IsValid(selector) and selector.TargetAlpha > 0 then
-        cmd:RemoveKey(IN_ATTACK)
-        cmd:RemoveKey(IN_ATTACK2)
-        cmd:RemoveKey(IN_RELOAD)
+local function paint(hud)
+    local ply, weapon = visiblePlayer(hud)
+    if not ply then return end
+    if hud.player ~= ply then
+        hud.player, hud.weapon = ply, nil
+        hud.health, hud.armor, hud.progress, hud.displayMoney = nil, nil, nil, nil
+        hud.avatar:SetPlayer(ply)
     end
+    local duration = BW.Config.HUD.AnimTime
+    local step = duration > 0 and 1 - math.exp(-FrameTime() * 4 / duration) or 1
+    drawStatus(hud, ply, step)
+    drawAmmo(hud, ply, weapon, step)
+end
+
+--- Replaces only the stock vitals and ammo counters. Client only. Returns nothing.
+function MODULE:Init()
+    self.balanceParts, self.reserveParts = {}, {}
+    layout(self)
+    self:Hook("OnScreenSizeChanged", layout)
+    self:Hook("HUDShouldDraw", function(_, name)
+        if hidden[name] and BW.Config.HUD.Enabled then return false end
+    end)
+    -- Notifications keep their original HUDPaint positions and cover the roster while visible.
+    self:Hook("HUDPaintBackground", function(hud)
+        hud.allySetting = hud.allySetting or GetConVar("bw_faction_hud")
+        if not hud.allySetting or not hud.allySetting:GetBool() then return end
+        local ply = visiblePlayer(hud)
+        if ply then drawAllies(hud, ply) end
+    end)
+    self:Hook("HUDPaint", paint)
+end
+
+--- Removes the manually painted portrait when the HUD stops or reloads. Client only. Returns nothing.
+function MODULE:Shutdown()
+    if self.avatar and IsValid(self.avatar) then self.avatar:Remove() end
 end

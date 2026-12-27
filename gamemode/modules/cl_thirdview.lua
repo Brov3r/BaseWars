@@ -1,168 +1,181 @@
+---@class BWThirdView : BWModule # Owns the local shoulder camera, its controls and the projected crosshair.
+--- The loader supplies MODULE in this file's private environment.
+---@diagnostic disable-next-line: undefined-global
 local MODULE = MODULE
 
 MODULE.Name = "ThirdView"
 MODULE.Author = "Brov3r"
-MODULE.Require = {}
 
-local cfg = (BW.Config and BW.Config.ThirdPerson) or {}
+---@class BWThirdPerson : table # Current client camera state exposed to other BaseWars modules.
+---@field Active boolean # True only while the shoulder camera supplies the view.
+---@field ViewOrigin? Vector # World position of the active camera, absent when GMod controls the view.
+local camera = { Active = false }
 
-BW.ThirdPerson = BW.ThirdPerson or {}
-BW.ThirdPerson.Active = false
-BW.ThirdPerson.ViewOrigin = nil
+local distance, lastFrame
+local ignored = {}
+local hull = {
+    mins = Vector(), maxs = Vector(), endpos = Vector(),
+    mask = MASK_PLAYERSOLID_BRUSHONLY, filter = ignored, output = {}
+}
+local aim = { mask = MASK_SHOT, output = {} }
+local view = {}
 
-MODULE.Enabled = cfg.Enabled ~= false
-MODULE.Distance = tonumber(cfg.Distance) or 50
-MODULE.ShoulderOffset = tonumber(cfg.ShoulderOffset) or 20
-MODULE.HeightOffset = tonumber(cfg.HeightOffset) or 0
-MODULE.CollisionRadius = tonumber(cfg.CollisionRadius) or 6
-MODULE.CollisionPadding = tonumber(cfg.CollisionPadding) or 6
-MODULE.SmoothSpeed = tonumber(cfg.SmoothSpeed) or 14
-MODULE.DrawViewerDistance = tonumber(cfg.DrawViewerDistance) or 24
+local function resetView()
+    distance, lastFrame = nil, nil
+    camera.Active, camera.ViewOrigin = false, nil
+end
 
-function MODULE:IsActive(ply)
-    if not self.Enabled then return false end
-    if not IsValid(ply) or not ply:Alive() then return false end
-    if ply:InVehicle() then return false end
+-- Leave special views to sandbox without changing the player's preferred perspective.
+local function canUse(ply)
+    if not BW.Config.ThirdPerson.Enabled or not IsValid(ply) or ply ~= LocalPlayer() then return false end
+    if not ply:Alive() or ply:InVehicle() or ply:GetObserverMode() ~= OBS_MODE_NONE then return false end
+    if ply:GetViewEntity() ~= ply or ply:IsDrivingEntity() or ply:IsPlayingTaunt() then return false end
     local weapon = ply:GetActiveWeapon()
-    if IsValid(weapon) and weapon:GetClass() == "gmod_camera" then return false end
-    return true
+    return not IsValid(weapon) or weapon:GetClass() ~= "gmod_camera"
 end
 
-function MODULE:GetCollisionFilter(ply, weapon)
-    local filter = {ply}
-    if IsValid(weapon) then filter[#filter + 1] = weapon end
-    local viewModel = ply.GetViewModel and ply:GetViewModel() or NULL
-    if IsValid(viewModel) then filter[#filter + 1] = viewModel end
-    return filter
+--- Switches perspective for the local player through the key or a registered command. Client only. Returns nothing.
+---@param ply Player # Player requesting the change. Ignore requests outside a normal player view.
+function MODULE:Toggle(ply)
+    if not canUse(ply) then return end
+    local state, now = self.State, RealTime()
+    -- A bind and the predicted key event can both arrive for the same press.
+    if now < (state.nextToggle or 0) then return end
+    state.nextToggle = now + 0.15
+    state.selected = not state.selected
+    resetView()
 end
 
-function MODULE:TraceCamera(pivot, target, filter)
-    local radius = self.CollisionRadius
-    return util.TraceHull({
-        start = pivot,
-        endpos = target,
-        mins = Vector(-radius, -radius, -radius),
-        maxs = Vector(radius, radius, radius),
-        filter = filter,
-        -- Only world brushes and player clips: characters and props must not
-        -- pull the camera in, otherwise strafing feels like it snags.
-        mask = MASK_PLAYERSOLID_BRUSHONLY
-    })
+local function onButton(mod, ply, button)
+    if button == KEY_NONE or button ~= BW.Config.ThirdPerson.ToggleKey then return end
+    if not IsFirstTimePredicted() or gui.IsGameUIVisible() or IsValid(vgui.GetKeyboardFocus()) then return end
+    mod:Toggle(ply)
 end
 
-function MODULE:CalcView(ply, pos, angles, fov)
-    if not self:IsActive(ply) then
-        self.CurrentDistance = nil
-        BW.ThirdPerson.Active = false
-        BW.ThirdPerson.ViewOrigin = nil
+--- Limits the camera to the unobstructed segment behind the player. Client only.
+---@param ply Player # Local player whose model and weapon the hull must ignore.
+---@param pivot Vector # Eye position supplied by CalcView in world coordinates.
+---@param offset Vector # Full shoulder displacement relative to the pivot.
+---@param length number # Length of the displacement in Source units.
+---@return number safe # Maximum clear distance, or zero when starting in solid geometry.
+local function clearDistance(ply, pivot, offset, length)
+    local settings = BW.Config.ThirdPerson
+    local radius = math.max(0, settings.CollisionRadius)
+    hull.mins:SetUnpacked(-radius, -radius, -radius)
+    hull.maxs:SetUnpacked(radius, radius, radius)
+    hull.start = pivot
+    hull.endpos:Set(pivot)
+    hull.endpos:Add(offset)
+    local weapon, model = ply:GetActiveWeapon(), ply:GetViewModel()
+    ignored[1], ignored[2], ignored[3] = ply, nil, nil
+    if IsValid(weapon) then ignored[2] = weapon end
+    if IsValid(model) then ignored[#ignored + 1] = model end
+
+    local hit = util.TraceHull(hull) or hull.output
+    if hit.StartSolid or hit.AllSolid then return 0 end
+    if not hit.Hit then return length end
+    return math.max(0, hit.Fraction * length - math.max(0, settings.CollisionPadding))
+end
+
+--- Moves inward immediately and smooths only the return along the checked segment. Client only.
+---@param mod BWThirdView # Active module retaining the player's selection across reloads.
+---@param ply Player # Player whose view the engine is calculating.
+---@param pivot Vector # Original eye position, including movement of the default camera.
+---@param angles Angle # Current view orientation, preserved while the origin moves.
+---@param fov number # Current field of view in degrees.
+---@param znear number # Distance to the near clipping plane in Source units.
+---@param zfar number # Distance to the far clipping plane in Source units.
+---@return CamData? data # Shoulder view, or nil to let sandbox and other hooks handle the view.
+local function calcView(mod, ply, pivot, angles, fov, znear, zfar)
+    if not mod.State.selected or not canUse(ply) then
+        resetView()
         return
     end
 
-    local weapon = ply:GetActiveWeapon()
-    local pivot = ply:GetShootPos()
-    local offset = angles:Right() * self.ShoulderOffset
-        + angles:Up() * self.HeightOffset
-        - angles:Forward() * self.Distance
-    local fullDistance = offset:Length()
-    local direction = fullDistance > 0 and offset * (1 / fullDistance) or -angles:Forward()
-
-    local filter = self:GetCollisionFilter(ply, weapon)
-    local trace = self:TraceCamera(pivot, pivot + direction * fullDistance, filter)
-    local safeDistance = trace.Hit
-        and math.max(0, trace.Fraction * fullDistance - self.CollisionPadding)
-        or fullDistance
-
-    if not self.CurrentDistance then
-        self.CurrentDistance = safeDistance
-    else
-        local frame = math.min(FrameTime(), 0.1)
-        local blend = 1 - math.exp(-self.SmoothSpeed * frame)
-
-        if safeDistance < self.CurrentDistance then
-            -- Pull in immediately so the camera cannot clip into a wall.
-            self.CurrentDistance = safeDistance
-        else
-            self.CurrentDistance = Lerp(blend, self.CurrentDistance, safeDistance)
-        end
+    local settings = BW.Config.ThirdPerson
+    local offset = angles:Forward()
+    offset:Mul(-math.max(0, settings.Distance))
+    if settings.ShoulderOffset ~= 0 then offset:Add(angles:Right() * settings.ShoulderOffset) end
+    if settings.HeightOffset ~= 0 then offset:Add(angles:Up() * settings.HeightOffset) end
+    local length = offset:Length()
+    if length == 0 then
+        resetView()
+        return
     end
 
-    local origin = pivot + direction * self.CurrentDistance
-
-    -- Verify the smoothed distance one more time; geometry may have changed.
-    local clampTrace = self:TraceCamera(pivot, origin, filter)
-    if clampTrace.Hit then
-        self.CurrentDistance = math.max(0, clampTrace.Fraction * self.CurrentDistance - self.CollisionPadding)
-        origin = pivot + direction * self.CurrentDistance
+    local safe = clearDistance(ply, pivot, offset, length)
+    local frame = FrameNumber()
+    if not distance or safe <= distance or settings.SmoothSpeed <= 0 then
+        distance = safe
+    elseif frame ~= lastFrame then
+        local blend = 1 - math.exp(-settings.SmoothSpeed * math.min(FrameTime(), 0.1))
+        distance = Lerp(blend, distance, safe)
+    end
+    lastFrame = frame
+    if distance == 0 then
+        camera.Active, camera.ViewOrigin = false, nil
+        return
     end
 
-    BW.ThirdPerson.Active = true
-    BW.ThirdPerson.ViewOrigin = origin
-
-    local view = {}
-    view.origin = origin
-    view.angles = angles
-    view.fov = fov
-    view.drawviewer = self.CurrentDistance > self.DrawViewerDistance
+    offset:Mul(distance / length)
+    offset:Add(pivot)
+    view.origin, view.angles, view.fov = offset, angles, fov
+    view.znear, view.zfar = znear, zfar
+    view.drawviewer = distance > settings.DrawViewerDistance
+    camera.Active, camera.ViewOrigin = true, offset
     return view
 end
 
-function MODULE:CanToggle(ply, allowUI)
-    if not IsValid(ply) or ply ~= LocalPlayer() then return false end
-    if not ply:Alive() then return false end
-    if not allowUI then
-        if gui.IsGameUIVisible() then return false end
-        if vgui.GetKeyboardFocus() ~= nil then return false end
-    end
-    return true
+local function usingCamera()
+    return camera.Active and lastFrame == FrameNumber() and BW.Config.ThirdPerson.Enabled
 end
 
-function MODULE:Toggle(ply, allowUI)
-    if not self:CanToggle(ply, allowUI) then return end
-    self.Enabled = not self.Enabled
-    self.CurrentDistance = nil
+-- GMod can query HUD visibility before CalcView. Both crosshairs must follow the
+-- selected perspective even if the camera is pushed all the way back to the eyes.
+local function overrideCrosshair(ply)
+    return MODULE.State.selected and canUse(ply)
 end
 
+local function drawCrosshair()
+    local settings = BW.Config.ThirdPerson.Crosshair
+    if not settings.Enabled or gui.IsGameUIVisible() then return end
+    local ply = LocalPlayer()
+    if not overrideCrosshair(ply) then return end
+
+    -- Aim from the weapon's line of fire, never from the displaced camera.
+    aim.filter, aim.start = ply, ply:GetShootPos()
+    aim.endpos = ply:GetAimVector()
+    aim.endpos:Mul(settings.Range)
+    aim.endpos:Add(aim.start)
+    local hit = util.TraceLine(aim) or aim.output
+    if not hit.HitPos then return end
+    local point = hit.HitPos:ToScreen()
+    if not point.visible or point.x < 0 or point.y < 0 or point.x > ScrW() or point.y > ScrH() then return end
+
+    local white, size = BW.Config.Palette.White, settings.Size
+    surface.SetDrawColor(white.r, white.g, white.b, settings.Alpha)
+    surface.DrawLine(point.x - size, point.y, point.x + size, point.y)
+    surface.DrawLine(point.x, point.y - size, point.x, point.y + size)
+end
+
+--- Installs client controls and exposes the actual view separately from the saved choice. Returns nothing.
 function MODULE:Init()
-    hook.Add("CalcView", "BW_ThirdPerson_View", function(ply, pos, angles, fov)
-        return self:CalcView(ply, pos, angles, fov)
+    assert(BW.ThirdPerson == nil, "BW.ThirdPerson is already registered")
+    if self.State.selected == nil then self.State.selected = BW.Config.ThirdPerson.DefaultActive end
+    BW.ThirdPerson = camera
+    self:Hook("PlayerButtonDown", onButton)
+    self:Hook("CalcView", calcView)
+    self:Hook("PreDrawViewModel", function(_, _, ply)
+        if ply == LocalPlayer() and usingCamera() then return true end
     end)
-
-    hook.Add("PlayerButtonDown", "BW_ThirdPerson_Toggle", function(ply, button)
-        if button == KEY_LALT then
-            self:Toggle(ply)
-        end
+    self:Hook("HUDShouldDraw", function(_, name)
+        if name == "CHudCrosshair" and overrideCrosshair(LocalPlayer()) then return false end
     end)
+    self:Hook("HUDPaint", drawCrosshair)
+end
 
-    hook.Add("PreDrawViewModel", "BW_ThirdPerson_HideViewModel", function(vm, ply, weapon)
-        if ply == LocalPlayer() and self:IsActive(ply) then
-            return true
-        end
-    end)
-
-    concommand.Add("bw_thirdperson", function(ply)
-        self:Toggle(ply or LocalPlayer(), true)
-    end)
-
-    hook.Add("HUDShouldDraw", "BW_ThirdPerson_HideCrosshair", function(name)
-        if name == "CHudCrosshair" and self:IsActive(LocalPlayer()) then
-            return false
-        end
-    end)
-
-    hook.Add("HUDPaint", "BW_ThirdPerson_DrawCorrectCrosshair", function()
-        if not self:IsActive(LocalPlayer()) then return end
-        if gui.IsGameUIVisible() then return end
-
-        local ply = LocalPlayer()
-        local trace = util.TraceLine({
-            start = ply:GetShootPos(),
-            endpos = ply:GetShootPos() + ply:EyeAngles():Forward() * 10000,
-            filter = ply
-        })
-
-        local screenPos = trace.HitPos:ToScreen()
-        surface.SetDrawColor(255, 255, 255, 100)
-        surface.DrawLine(screenPos.x - 5, screenPos.y, screenPos.x + 5, screenPos.y)
-        surface.DrawLine(screenPos.x, screenPos.y - 5, screenPos.x, screenPos.y + 5)
-    end)
+--- Releases this instance's public view state. Client only. Returns nothing.
+function MODULE:Shutdown()
+    resetView()
+    if BW.ThirdPerson == camera then BW.ThirdPerson = nil end
 end
