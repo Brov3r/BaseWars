@@ -1,51 +1,213 @@
+---@class BWPaydayPlayer : Player # Connected player with the server profile methods used by payday.
+---@field GetMoney fun(self: BWPaydayPlayer): number|string|nil # Exact balance or nil while the profile loads.
+---@field GetLevel fun(self: BWPaydayPlayer): integer # Current level used to determine the experience range.
+---@field GetKarma fun(self: BWPaydayPlayer): integer # Current reputation before the capped award.
+---@field AddMoney fun(self: BWPaydayPlayer, amount: integer, reason: string): boolean, string? # Credits whole units and returns success or a failure reason.
+---@field AddKarma fun(self: BWPaydayPlayer, amount: integer, reason: string): boolean, string? # Awards karma and returns success or a failure reason.
+---@field AddExp fun(self: BWPaydayPlayer, amount: integer, reason: string): boolean, string? # Awards experience and returns success or a failure reason.
+---@field Notify fun(self: BWPaydayPlayer, id: integer, text: string, duration?: number) # Displays a private card for the recipient when the notification module is active.
+
+---@class BWPayday : BWModule # Pays online players on a single server-wide schedule.
+--- The loader supplies MODULE in this file's private environment.
+---@diagnostic disable-next-line: undefined-global
 local MODULE = MODULE
 
-MODULE.Name = "PayDay"
+MODULE.Name = "Payday"
 MODULE.Author = "Brov3r"
-MODULE.Require = { "database", "notify" }
+MODULE.Dependencies = { "database", "progression" }
 
-function MODULE:Init()
-	local interval = math.max(tonumber(BW.Config.Economy.PayDayInterval) or 300, 30)
-    
-    timer.Create("BW_PayDay", interval, 0, function()
-        for _, ply in ipairs(player.GetAll()) do
-            if IsValid(ply) and not ply:IsBot() then
-                MODULE:GivePayDay(ply)
+local settings, roles
+local defaults = {}
+
+--- Rolls the cash reward using the player's balance before this payday. Server only.
+---@param balance number|string # Exact nonnegative balance supplied by the profile.
+---@param multiplier number # Factor applied to both cash limits. One preserves base pay.
+---@return integer amount # Whole currency units inside the group's inclusive cash limits.
+local function cashReward(balance, multiplier)
+    local minimum = math.floor(settings.Min * multiplier + 0.5)
+    local maximum = math.floor(settings.Max * multiplier + 0.5)
+    local span = maximum - minimum
+    if span == 0 then return minimum end
+    if span == 1 then return math.random(minimum, maximum) end
+    local width = math.Clamp(math.floor(span * settings.RandomFraction + 0.5), 1, span - 1)
+
+    -- The cube root keeps the curve gradual across thousands, millions and billions.
+    -- Only the curve uses an approximation. AddMoney applies the reward to the exact balance.
+    local ratio = (tonumber(balance) or math.huge) / settings.HalfBalance
+    local offset = (span - width) / (1 + ratio ^ (1 / 3))
+    local low = minimum + math.floor(offset + 0.5)
+    return math.random(low, low + width)
+end
+
+--- Rounds only the fractional part at random so small bonuses still matter. Server only.
+---@param current integer # Reputation before the payout.
+---@param multiplier number # Factor applied to the base karma reward.
+---@return integer amount # Points that fit below the configured karma cap.
+local function karmaReward(current, multiplier)
+    local remaining = BW.Config.Database.Tables.Profile.Fields.Karma.Max - current
+    if remaining <= 0 then return 0 end
+    local reward = math.min(remaining, settings.Karma * multiplier)
+    local whole = math.floor(reward)
+    if reward > whole and math.random() < reward - whole then return whole + 1 end
+    return whole
+end
+
+--- Rolls a fraction of one full level without granting an entire level from zero. Server only.
+---@param level integer # Current player level before the payout.
+---@param multiplier number # Factor applied to both experience limits.
+---@return integer amount # Whole experience points, or zero at the level cap.
+local function experienceReward(level, multiplier)
+    if level >= BW.Config.Database.Tables.Profile.Fields.Level.Max then return 0 end
+    local cost = BW.Config.Progression.MaxExp(level + 1)
+    local basis = cost * multiplier
+    local minimum = math.ceil(basis * settings.Exp.MinFraction)
+    local maximum = math.min(cost - 1, math.floor(basis * settings.Exp.MaxFraction))
+    if maximum <= minimum then return maximum end
+    return math.random(minimum, maximum)
+end
+
+--- Reports successful credits together without making payouts depend on the UI. Server only. Returns nothing.
+---@param ply BWPaydayPlayer # Recipient of the credited rewards.
+---@param money integer # Currency units credited to the player's balance.
+---@param karma integer # Reputation points granted after applying the cap.
+---@param exp integer # Experience awarded before any level rollover.
+local function notifyPayday(ply, money, karma, exp)
+    if not BW.NotifyType or ply:IsBot() or money + karma + exp == 0 then return end
+
+    local economy = BW.Config.Economy
+    local values = {
+        currency = economy.Currency,
+        money = money > 0 and string.Comma(money, economy.Separator) or 0,
+        karma = karma,
+        exp = exp > 0 and string.Comma(exp, economy.Separator) or 0
+    }
+
+    -- Keep both separators in the translation so the final conjunction follows the language.
+    local function joinRewards(first, separator, second, conjunction, third)
+        local parts = {}
+        for _, block in ipairs({ first, second, third }) do
+            local show = true
+            for key in block:gmatch("{(%w+)}") do
+                if values[key] == 0 then show = false end
             end
+            if show then parts[#parts + 1] = block end
+        end
+        if #parts < 2 then return parts[1] or "" end
+        return table.concat(parts, separator, 1, #parts - 1) .. conjunction .. parts[#parts]
+    end
+
+    local template = BW.Config.Text.Payday:gsub("%[(.-)%](.-)%[(.-)%](.-)%[(.-)%]", joinRewards)
+    ply:Notify(BW.NotifyType.Success, string.Interpolate(template, values))
+end
+
+--- Grants rewards only after the profile is available. Server only.
+---@param ply BWPaydayPlayer # Recipient present when the server timer fired.
+---@return boolean handled # False only while waiting for an authenticated profile.
+local function pay(ply)
+    if not IsValid(ply) then return true end
+    local balance = ply:GetMoney()
+    if balance == nil then return false end
+
+    local role = roles[ply:GetUserGroup()]
+    local factors = role and role.Payday or defaults
+    local amount = cashReward(balance, factors.Money or 1)
+    if amount > 0 then
+        local ok, err = ply:AddMoney(amount, "Payday")
+        if not ok then
+            BW.Log.error("[Payday]", ply, "Cash credit failed", err)
+            return true
+        end
+    end
+
+    local karma = karmaReward(ply:GetKarma(), factors.Karma or 1)
+    if karma > 0 then
+        local ok, err = ply:AddKarma(karma, "Payday")
+        if not ok then
+            karma = 0
+            BW.Log.error("[Payday]", ply, "Karma credit failed", err)
+        end
+    end
+
+    local exp = experienceReward(ply:GetLevel(), factors.Exp or 1)
+    if exp > 0 then
+        local ok, err = ply:AddExp(exp, "Payday")
+        if not ok then
+            exp = 0
+            BW.Log.error("[Payday]", ply, "Experience credit failed", err)
+        end
+    end
+    notifyPayday(ply, amount, karma, exp)
+    return true
+end
+
+--- Pays the online roster, including players who joined just before the tick. Server only. Returns nothing.
+---@param mod BWModule # Module owning the temporary retry for profiles still loading.
+local function distribute(mod)
+    local pending = {}
+    for _, ply in ipairs(player.GetAll()) do
+        --- The database dependency installs the configured player methods before the timer starts.
+        ---@cast ply BWPaydayPlayer
+        if not pay(ply) then pending[#pending + 1] = ply end
+    end
+    if #pending == 0 then return end
+
+    -- Give the database's authentication retry a chance to attach new profiles.
+    -- Only retry unpaid players from this tick, never a new arrival.
+    mod:Timer("Pending", BW.Config.Database.RetryInterval + 1, 1, function()
+        for _, ply in ipairs(pending) do
+            if not pay(ply) then BW.Log.warn("[Payday]", ply, "Profile still unavailable") end
         end
     end)
 end
 
-function MODULE:GetPayDayMultiplier(ply)
-    if not IsValid(ply) then return BW.Config.Economy.PayDayDefaultMultiplier or 1 end
-    
-    local userGroup = ply:GetUserGroup()
-    local groupConfig = BW.Config.PlayerGroups and BW.Config.PlayerGroups[userGroup] or BW.Config.PlayerGroup and BW.Config.PlayerGroup[userGroup]
-    
-    if groupConfig and groupConfig.PayDayMultiplier then
-        return tonumber(groupConfig.PayDayMultiplier) or BW.Config.Economy.PayDayDefaultMultiplier or 1
+--- Updates the shared schedule without restarting the countdown on Lua refresh. Server only. Returns nothing.
+local function configure()
+    local config, groups = BW.Config.Economy.Payday, BW.Config.Roles
+    if config == settings and groups == roles then return end
+    assert(config.Interval >= 1 and config.Interval % 1 == 0, "Invalid payday interval")
+    assert(config.Min >= 1 and config.Min % 1 == 0 and config.Max % 1 == 0 and config.Max - config.Min >= 2,
+        "Payday requires positive whole cash limits at least two units apart")
+    assert(config.HalfBalance > 0 and config.RandomFraction > 0 and config.RandomFraction < 1,
+        "Invalid payday balance curve")
+    assert(config.Karma >= 0 and config.Karma % 1 == 0, "Invalid payday karma")
+    assert(config.Exp.MinFraction >= 0 and config.Exp.MinFraction < config.Exp.MaxFraction
+        and config.Exp.MaxFraction < 1, "Invalid payday experience fractions")
+    for group, role in pairs(groups) do
+        local factors = role.Payday or defaults
+        assert(type(factors) == "table", "Invalid payday settings for " .. group)
+        for key, factor in pairs(factors) do
+            assert(key == "Money" or key == "Karma" or key == "Exp", "Unknown payday multiplier for " .. group)
+            assert(type(factor) == "number" and factor >= 0 and factor < math.huge, "Invalid " .. key .. " multiplier for " .. group)
+        end
     end
-    
-    return BW.Config.Economy.PayDayDefaultMultiplier or 1
+
+    local interval = config.Interval
+    local previous = settings
+    settings, roles = config, groups
+    if previous and previous.Interval == interval then return end
+
+    local now = CurTime()
+    local state = MODULE.State
+    state.last = state.last or now
+    local delay = math.max(0, interval - (now - state.last))
+    local id
+    id = MODULE:Timer("Pay", delay, 0, function(mod)
+        -- Only the first tick after a reload may need a shorter interval.
+        if delay ~= interval then
+            timer.Adjust(id, interval, 0)
+            delay = interval
+        end
+        state.last = CurTime()
+        distribute(mod)
+    end)
 end
 
-function MODULE:GivePayDay(ply)
-    if not IsValid(ply) or not ply:Alive() then return end
-
-    local minPay = math.floor(tonumber(BW.Config.Economy.PayDayDefaultMin) or 100)
-    local maxPay = math.floor(tonumber(BW.Config.Economy.PayDayDefaultMax) or 500)
-    
-    if minPay > maxPay then minPay, maxPay = maxPay, minPay end
-
-    local basePay = math.random(minPay, maxPay)
-    local multiplier = self:GetPayDayMultiplier(ply)
-    local finalPay = math.floor(basePay * multiplier)
-
-    ply:AddMoney(finalPay)
-    ply:AddXP(math.floor(finalPay / 20))
-
-    local translateText = Translate("PayDay", "Salary! You have received %s%s!")
-    local text = string.format(translateText, BW.Config.Economy.Currency, BW.Utils.NumWithSep(finalPay))
-
-    ply:Notify(NOTIFY_SUCCESS, text, 5)
+--- Starts the payout timer and accepts valid edits to the economy config. Server only. Returns nothing.
+function MODULE:Init()
+    settings = nil
+    configure()
+    self:Hook("OnReloaded", function()
+        local ok, err = pcall(configure)
+        if not ok then BW.Log.error("[Payday]", err) end
+    end)
 end
