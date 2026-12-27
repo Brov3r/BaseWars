@@ -1,10 +1,45 @@
-# --- Локальные тесты ---
+# --- AI and agents ---
+AGENTS.md
+AGENTS.override.md
+CLAUDE.md
+CLAUDE.local.md
+GEMINI.md
+QWEN.md
+opencode.json
+opencode.jsonc
+.opencode/
+.agents/
+.agent/
+.ai/
+.claude/
+.mcp.json
+.codex/
+.gemini/
+.qwen/
+.cursor/
+.cursorrules
+.cursorignore
+.cursorindexingignore
+.windsurf/
+.windsurfrules
+.clinerules
+.roo/
+.roomodes
+.rooignore
+.kilocode/
+.continue/
+.aider*
+.github/copilot-instructions.md
+.github/instructions/
+.github/prompts/
+.github/agents/
+
+# --- Local tests ---
 tests/
 
 # --- Python ---
 __pycache__/
 *.py[cod]
-*.pyo
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
@@ -13,8 +48,9 @@ htmlcov/
 .venv/
 venv/
 
-# --- Редакторы ---
+# --- Editors ---
 .vscode/
+.stubs/
 .idea/
 *.sublime-project
 *.sublime-workspace
@@ -22,13 +58,13 @@ venv/
 *.swo
 *~
 
-# --- Операционные системы ---
+# --- Operating systems ---
 .DS_Store
 ._*
 Thumbs.db
 desktop.ini
 
-# --- Временные и резервные файлы ---
+# --- Temporary and backup files ---
 *.tmp
 *.temp
 *.bak
@@ -36,8 +72,8 @@ desktop.ini
 *.rej
 *.log
 
-# --- Локальные базы данных и дампы ---
-# Боевая база лежит в garrysmod/sv.db и не должна попадать в репозиторий.
+# --- Local databases and dumps ---
+# The live database is garrysmod/sv.db and must not be committed.
 *.db
 *.db-journal
 *.db-wal
@@ -45,10 +81,8 @@ desktop.ini
 *.sqlite
 *.sqlite3
 
-# --- Кэш инструментов и Lua ---
+# --- Tool and Lua caches ---
 node_modules/
 npm-debug.log*
 luacov.*.out
 .luacheckcache
-
-# content/ намеренно не игнорируется: здесь хранятся ресурсы режима.
