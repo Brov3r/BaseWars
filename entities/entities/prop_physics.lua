@@ -5,7 +5,7 @@ end
 ENT.Type = "anim"
 ENT.Base = "base_gmodentity"
 
-ENT.PrintName = "Prop Physics"
+ENT.PrintName = BW.Config.Text.Entities.PropPhysics
 ENT.Author = "Brov3r"
 ENT.Spawnable = false
 

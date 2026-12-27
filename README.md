@@ -18,22 +18,7 @@
 
 ## ⚙️ Configuration
 
-All settings are in [`gamemode/config.lua`](./gamemode/config.lua).
-
-| Option | Description |
-| --- | --- |
-| `Map.RemoveDoors`, `Map.RemoveGlass` | Remove map doors and glass |
-| `MapZones.Default` | Damage above and below height limits |
-| `Economy.MaxMoney` | Maximum player balance |
-| `Power` | Generator storage/output/radius and consumer energy requirements |
-| `Ownership.RemoveOnDisconnect` | Remove owned entities on disconnect |
-| `CPPI` | Optional prop access layer: friend access and admin tools |
-| `Notify` | Notification queue, opacity and sound |
-| `Scoreboard`, `WeaponSelector`, `Chat` | Interface and chat settings |
-
-## 📄 Documentation
-
-Configuration is documented with comments inside `gamemode/config.lua`.
+Shared settings live in `gamemode/sh_config.lua`.
 
 ## ⚖️ License
 

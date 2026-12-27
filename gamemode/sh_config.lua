@@ -1,0 +1,905 @@
+BW.Config = {
+    --- Enables local file checks on the listen server and its host client.
+    --- When disabled, the loader relies on GMod's Auto Refresh events.
+    Debug = true,
+
+    --- Player-facing text. Translate the values and preserve the named placeholders.
+    --- Console diagnostics, audit reasons and internal identifiers stay in code.
+    Text = {
+        --- HUD placeholders and number formats. Currency and digit grouping come from Economy.
+        HUD = {
+            Loading = "...",
+            Balance = "{currency}{amount}",
+            CompactAmount = "{first}.{fraction}e+{exponent}",
+            AmmoReserve = "/ {count}"
+        },
+
+        --- Card headings by BW.NotifyType and the suffix for text that does not fit.
+        Notify = {
+            Info = "Info",
+            Error = "Error",
+            Success = "Success",
+            Warning = "Warning",
+            Hint = "Hint",
+            Ellipsis = "..."
+        },
+
+        --- Private feedback for rejected commands. Internal errors stay in the console.
+        Commands = {
+            Denied = "You cannot use this command.",
+            Arguments = "Invalid arguments for {command}.",
+            Cooldown = "Wait {seconds}s before using {command} again.",
+            Failed = "Could not run {command}.",
+            CannotDrop = "You cannot drop items right now.",
+            NoSpace = "Make room in front of you to drop an item.",
+            DropWeapon = "You cannot drop this weapon.",
+            DropAmount = "Enter a whole amount from 1 to {currency}{max}.",
+            InsufficientFunds = "You do not have enough money."
+        },
+
+        --- Shared F4 window labels used by every registered section.
+        Menu = {
+            Heading = "BaseWars",
+            Close = "Close"
+        },
+
+        --- Faction commands, private invitations, membership events and local visibility settings.
+        Factions = {
+            Citizen = "Citizen", -- Reserved label for players without a faction. It grants no membership.
+            Usage = "Use /faction list, create \"Name\" [tag], join <id>, info or leave. See /faction help for all actions.",
+            Help = "Faction commands  |  /faction or bw_faction\nlist, info [id], create \"Name\" [tag], join <id>, leave\ninvite, kick, promote, demote, transfer <user ID or exact name>\nrename \"Name\", tag <tag or ->, open, disband\ncolor #RRGGBB, color R G B (0-255) or color <palette name>\ndamage players|objects on|off\nConsole only  |  bw_faction create \"Name\" <tag or -> <password>, bw_faction join <id> <password>, bw_faction password <password>\nToggle ally outlines with /factionhalo.",
+            Console = "See your console for details.",
+            ConsoleOnly = "Enter faction passwords in the console with bw_faction.",
+            Unavailable = "Factions are currently unavailable.",
+            NotReady = "Wait for your connection to finish authenticating.",
+            AlreadyMember = "You already belong to a faction.",
+            NoFaction = "You are not in a faction.",
+            NotFound = "Faction not found.",
+            NoFactions = "There are no active factions.",
+            Denied = "Your faction rank does not allow this action.",
+            InvalidName = "Choose a unique faction name of {min} to {max} characters.",
+            InvalidTag = "Choose a unique tag of {min} to {max} characters without spaces, or use - to clear it.",
+            InvalidPassword = "Use a password of {min} to {max} bytes.",
+            Locked = "An invitation or the correct password is required. Use bw_faction join {id} <password> in the console.",
+            Full = "This faction has no free slots.",
+            Cooldown = "Wait {seconds}s before joining or creating a faction.",
+            InvalidPlayer = "Use the player's user ID or unique full nickname.",
+            UnavailablePlayer = "This player is already in a faction or unavailable.",
+            InviteSent = "Invitation sent to {player}.",
+            InvitePending = "This player already has an invitation.",
+            Invited = "{player} invited you to {name}. Type /faction join {id} within {seconds}s.",
+            Created = "Created {name} (#{id}).",
+            Joined = "{player} joined {name}.",
+            Left = "{player} left {name}.",
+            LeftSelf = "You left {name}.",
+            Kicked = "{player} was removed from {name}.",
+            KickedSelf = "You were removed from {name}.",
+            Disbanded = "{name} was disbanded.",
+            Restored = "Welcome back to {name}.",
+            RankChanged = "{player} is now {rank}.",
+            Updated = "Settings updated for {name}.",
+            Damage = "Friendly fire in {name}  |  Players {players}  |  Objects {objects}",
+            On = "on",
+            Off = "off",
+            Open = "open",
+            Protected = "password",
+            Shades = "Use #RRGGBB, three RGB values from 0 to 255, or a palette name.",
+            Listing = "#{id}  {name}  |  {count}/{max}  |  {access}  |  {color}",
+            Member = "#{id}  {player}  |  {rank}",
+            Reserved = "Slots reserved for reconnects  |  {count}",
+            Tagged = "[{tag}] {name}",
+            HaloHelp = "Highlight members of your faction with a green outline.",
+            NametagsHelp = "Show overhead labels for members of your faction.",
+            ThroughWallsHelp = "Show outlines through walls when Highlight allies is on.",
+            AlliesHelp = "Show faction members' health and armor on the HUD.",
+            Halo = "Ally outlines are {state}.",
+
+            --- F4 navigation, roster controls, management actions and feedback for the local player.
+            Menu = {
+                Category = "Factions",
+                All = "All factions",
+                Mine = "Manage",
+                Own = "Your faction",
+                LeaveShort = "Leave",
+                Personal = "My faction",
+                Citizens = "Citizens",
+                FilterAll = "All",
+                FilterFree = "Free",
+                Showing = "{visible} of {total}",
+                NoPlayers = "No players in this group",
+                CitizenHint = "Players without a faction",
+                Leader = "Leader: {player}",
+                PublicAccess = "Open to everyone",
+                PrivateAccess = "Password or invitation",
+                Offline = "offline",
+                Current = "Current",
+                Capacity = "{count} / {max}",
+                Unlimited = "{count} online",
+                PlayerInfo = "LVL {level}  ·  {role}",
+                Roster = "Members",
+                Members = "{count} players",
+                Summary = "{members} members  ·  {access}",
+                Settings = "Faction settings",
+                SettingsHint = "Changes apply to the entire faction.",
+                NewPassword = "New password (leave empty to keep the current one)",
+                PlayerHint = "Right click for player actions",
+                Profile = "Steam profile",
+                CopyID = "Copy SteamID",
+                Copied = "SteamID copied: {id}",
+                Reserved = "{count} spots reserved for reconnects",
+                Join = "Join",
+                Full = "Full",
+                Joined = "In faction",
+                LeaveFirst = "Leave your current faction to join another.",
+                JoinHint = "Invited? Leave the password blank.",
+                Password = "Password",
+                InvalidJoin = "Incorrect password or expired invitation.",
+                InvalidTag = "Choose a unique tag of {min}–{max} characters without spaces.",
+                Invite = "Invite",
+                Kick = "Kick",
+                Promote = "Promote",
+                Demote = "Demote",
+                Transfer = "Make leader",
+                Leave = "Leave faction",
+                Disband = "Disband faction",
+                Confirm = "Confirm",
+                Save = "Save changes",
+                Unlock = "Remove password",
+                Players = "Member damage",
+                Objects = "Object damage",
+                Highlight = "Highlight allies",
+                Nametags = "Ally nametags",
+                ThroughWalls = "Through walls",
+                Allies = "Allies on HUD",
+                Toggle = "{label}  ·  {state}",
+                Yes = "On",
+                No = "Off",
+                PendingAction = "Waiting for the server…",
+                LeaderOnly = "Only the leader can edit settings.",
+
+                --- Confirm changes that affect another player or cannot be undone.
+                Confirmations = {
+                    kick = "Remove {target} from your faction?",
+                    transfer = "Make {target} the leader? You will become an officer.",
+                    leave = "Leave {target}? You will need to wait before joining another faction.",
+                    disband = "Disband {target} for all members?",
+                    open = "Allow anyone to join {target} without a password?"
+                },
+
+                --- Shared creation and editing controls. Blank passwords preserve existing access during edits.
+                Title = "Create faction",
+                Details = "Faction details",
+                Subtitle = "Up to {max} members. A tag and password are optional.",
+                Name = "Faction name",
+                TagHint = "Tag ({min}–{max} chars)",
+                Color = "Faction color",
+                Random = "Random color",
+                Hex = "HEX",
+                Open = "Open",
+                Protected = "Password",
+                PasswordHint = "Password (leave empty for an open faction)",
+                Show = "Show",
+                Hide = "Hide",
+                Cancel = "Cancel",
+                Submit = "Create faction",
+                BadColor = "Enter a six-digit HEX color.",
+                Timeout = "No response from the server. Please try again."
+            },
+
+            --- Display names for internal rank keys used in the roster and change notices.
+            Ranks = { leader = "Leader", officer = "Officer", member = "Member" }
+        },
+
+        --- Reorder the three bracketed rewards freely. Zero amounts hide their entire block.
+        --- The last separator also joins the two remaining rewards when one is hidden.
+        Payday = "Payday! You received [{currency}{money}], [{karma} karma] and [{exp} XP].",
+
+        --- A single experience award can cross several levels. Show only the final level.
+        LevelUp = "Level up! You reached level {level}.",
+
+        --- Private warning after a death pickup has been funded by the player's balance.
+        MoneyLost = "Oops! You lost {currency}{amount}.",
+
+        --- World object names and feedback shown when items are collected.
+        Entities = {
+            PropPhysics = "Prop Physics",
+            Money = "Money",
+            MoneyPickup = "You picked up {currency}{amount}.",
+            WeaponCase = "Weapon Case"
+        },
+
+        --- Weapon names and selection symbols shown in the weapon selector.
+        Weapons = {
+            Hands = "Hands",
+            HandsGlyph = "C" -- Icon in the creditslogo font. Keep this glyph when translating.
+        }
+    },
+
+    --- Controls which scripts load automatically after the config and logger are ready.
+    Loader = {
+        --- Paths are relative to the gamemode directory. List folders before their consumers.
+        --- Use first = { "sh_base.lua", "cl_theme.lua" } to run selected files in order.
+        --- Folders with modules = true load last and start modules in dependency order.
+        Folders = {
+            { path = "vgui", first = { "cl_menu.lua" } }, -- Load shared page controls before their consumers.
+            { path = "commands", owner = "commands" },
+            { path = "modules", modules = true }
+        }
+    },
+
+    --- Each commands/sv_name.lua or commands/cl_name.lua returns a function(ply, args, fromChat).
+    --- The same name is available in chat and the player's console. Use server files for gameplay.
+    Commands = {
+        ChatPrefix = "/",
+        ConsolePrefix = "bw_",
+        Message = "bw_ClientCommand", -- Server to the sender only, for client commands typed in chat.
+        MinInterval = 0.1,            -- Minimum seconds between attempts across all commands per player.
+        Cooldown = 0.5,               -- Seconds per player and command, shared across aliases and inputs.
+        MaxBytes = 512,               -- Maximum argument length in bytes, including spaces and quotes.
+        MaxArgs = 16,                 -- Maximum number of arguments accepted by any command.
+
+        --- Optional settings by filename without its realm prefix. Omitted entries use the defaults.
+        --- Aliases = { "tp" } adds both /tp and bw_tp. Roles = { "vip", "superadmin" } limits
+        --- access to exact group names. Cooldown = 0 keeps only MinInterval. Use MinArgs and MaxArgs to
+        --- restrict the argument count, e.g. MinArgs = 1, MaxArgs = 1 for exactly one argument.
+        Options = {
+            --- One limit covers every faction action, including password attempts.
+            faction = { Cooldown = 1, MaxArgs = 4 },
+            --- Local outline preference, independent of the leader's settings.
+            factionhalo = { MaxArgs = 0 },
+            --- Match the camera's key debounce and reject extra input.
+            thirdperson = { Cooldown = 0.15, MaxArgs = 0 },
+            --- Drop only the currently held weapon. Never accept a class from the client.
+            drop = { Cooldown = 1, MaxArgs = 0 },
+            --- Limit world pickups and immediate balance writes. Economy.MaxDropAmount caps each stack.
+            dropmoney = { Cooldown = 2, MinArgs = 1, MaxArgs = 1 }
+        }
+    },
+
+    --- Shared controls and audio feedback for all client menu sections.
+    --- Sound paths are relative to sound/. Set any path to "" to mute that cue.
+    Menu = {
+        Key = KEY_F4, -- KEY_NONE disables the shortcut.
+        ClickSound = "garrysmod/ui_click.wav",
+        SuccessSound = "buttons/button9.wav",
+        ErrorSound = "buttons/button10.wav"
+    },
+
+    --- Map-local groups with free creation. Reserved seats count toward MaxMembers.
+    Factions = {
+        Enabled = true,
+        Message = "bw_Factions", -- Public roster updates from the server only.
+        ActionMessage = "bw_FactionAction", -- F4 actions and private results, separate from public roster updates.
+        VitalsMessage = "bw_FactionVitals", -- Server-only updates to other members of the same faction.
+        CitizenTeam = 1000, -- Native team for unaffiliated players, separate from GMod's special teams.
+        MaxMembers = 5, -- Includes the leader. Valid range is 1 to 255.
+        InviteLifetime = 60, -- Seconds before a private invitation expires.
+        DisconnectGracePeriod = 120, -- Seconds to reclaim a seat while someone is still online.
+        RejoinCooldown = 30, -- Seconds before joining or creating after leaving, being kicked or disbanding as leader.
+        MinNameLength = 3, MaxNameLength = 24, -- UTF-8 characters.
+        MinTagLength = 2, MaxTagLength = 5, -- Optional UTF-8 tag, without brackets.
+        MinPasswordBytes = 1, MaxPasswordBytes = 64,
+        DefaultColor = "Gray50", -- Citizen only. Use a palette key or #RRGGBB. An unspecified faction color is chosen at random.
+        HighlightByDefault = false, -- Initial personal preference before the user changes it.
+        AllyNametags = true, -- Show ally labels by default when NameTag is enabled.
+        HighlightThroughWalls = true, -- Initial outline visibility through walls when highlighting is on.
+        AlliesOnHUD = true, -- Initial personal HUD preference. Independent of ally outlines.
+
+        --- The leader can change either rule independently for this faction.
+        FriendlyFire = { Players = false, Objects = false },
+
+        --- Recruitment rights by rank. Only leaders manage settings, ranks and succession.
+        Permissions = {
+            --- Leaders can also remove officers.
+            leader = { Invite = true, Kick = true },
+            --- Officers may remove ordinary members only.
+            officer = { Invite = true, Kick = true },
+            --- Ordinary members have no recruitment privileges by default.
+            member = { Invite = false, Kick = false }
+        }
+    },
+
+    --- Sets the player's pace and jump strength without changing map gravity.
+    Movement = {
+        --- Maximum speeds in Source units per second. SlowWalk uses +walk and Run uses +speed.
+        Speeds = {
+            SlowWalk = 125,
+            Walk = 150,
+            Run = 250,
+            Ladder = 125
+        },
+
+        --- Crouched movement scales with walking speed. Transition times are in seconds.
+        Crouch = {
+            SpeedMultiplier = 0.5,
+            DuckTime = 0.25,
+            StandTime = 0.3
+        },
+
+        --- Initial upward velocity in Source units per second.
+        JumpPower = 160,
+
+        --- Hold jump to jump again on landing. Automatic jumps add no speed boost.
+        BunnyHop = true,
+
+        --- Landing damage scales with impact energy above SafeSpeed. Both speeds are in
+        --- Source units per second. Faster impacts can exceed ReferenceDamage.
+        FallDamage = {
+            Enabled = true,
+            SafeSpeed = 300,      -- Landings at or below this speed are harmless.
+            ReferenceSpeed = 700, -- Must exceed SafeSpeed.
+            ReferenceDamage = 75, -- Damage at ReferenceSpeed on solid ground.
+            FloaterScale = 0.5    -- Damage multiplier for objects floating in water.
+        }
+    },
+
+    --- Replaces the sandbox weapon set on normal spawns. Roles may add weapons below.
+    Loadout = {
+        Active = "hands", -- Selected for every role. Falls back to the first available weapon.
+
+        --- Weapon class names in grant order. This list is shared by all players.
+        Weapons = {
+            "hands",
+            "weapon_physgun",
+            "weapon_physcannon",
+            "gmod_camera",
+            "gmod_tool"
+        }
+    },
+
+    --- Defines the cost of each level. The profile's Level field sets the playable range.
+    Progression = {
+        --- Returns the experience needed for one transition. Shared.
+        ---@param nextLevel integer # Target level, e.g. 2 when advancing from level 1.
+        ---@return integer required # Experience within the current level, excluding earlier levels.
+        MaxExp = function(nextLevel)
+            return 100 * nextLevel ^ 2
+        end
+    },
+
+    --- Role keys must match GetUserGroup() exactly. Omitted settings inherit the shared defaults.
+    --- PrefixIcon is a material path and Prefix is optional text such as "[VIP]".
+    --- Both are reserved for other interfaces. Overhead name tags ignore them.
+    --- ExtraWeapons adds classes to Loadout.Weapons on spawn, e.g. { "weapon_pistol" }.
+    --- DeathDrops overrides Economy.DeathDrops. Set Weapons or Money to false to disable that
+    --- pickup, or use MoneyPercent = 15 to drop 15% of the balance. Respawn equipment is unchanged.
+    --- Payday multiplies Money, Karma and Exp independently. Use 0 to disable a reward,
+    --- 0.2 for one fifth, 1 for the base amount or 1.2 for 20% extra. Fractional karma
+    --- gives a proportional chance of receiving one extra point.
+    Roles = {
+        --- Regular players use the standard loadout, death drops and rewards.
+        ["user"] = {
+            PrefixIcon = "icon16/user.png",
+            Prefix = "",
+            ExtraWeapons = {},
+            DeathDrops = {}
+        },
+
+        --- Superadmins keep the standard rewards and can receive extra tools.
+        ["superadmin"] = {
+            PrefixIcon = "icon16/shield.png",
+            Prefix = "",
+            ExtraWeapons = {},
+            DeathDrops = {}
+        },
+
+        --- VIPs receive a cash bonus on payday.
+        ["vip"] = {
+            PrefixIcon = "icon16/star.png",
+            Prefix = "",
+            ExtraWeapons = {},
+            DeathDrops = {},
+            Payday = { Money = 1.2, Karma = 1, Exp = 1 }
+        }
+    },
+
+    --- Defines currency formatting, loot on death and periodic rewards.
+    Economy = {
+        Currency = "$",          -- Prefix shown before the amount.
+        Separator = " ",         -- Thousands separator for full amounts.
+        MaxDropAmount = 1000000, -- Maximum whole units per voluntary drop. Death drops are independent.
+
+        --- Each non-loadout weapon gets its own case. Money drops use the entire balance
+        --- once it reaches MinBalance. Pickups remain until collected or the map changes.
+        DeathDrops = {
+            Weapons = true,
+            Money = true,
+            MinBalance = 5000,
+            MoneyPercent = 22 -- 0 to 100 with up to two decimal places. Round the payout down.
+        },
+
+        --- All connected players share one payday. Lower balances shift only the
+        --- cash range upward. Configure individual group bonuses in Roles.
+        Payday = {
+            Interval = 300,        -- Seconds between server-wide payouts.
+            Min = 100,             -- Lowest possible base payment, inclusive.
+            Max = 500,             -- Highest possible base payment, inclusive.
+            HalfBalance = 1000000, -- Balance where the random range is centered between Min and Max.
+            RandomFraction = 0.2,  -- Fraction of Max minus Min used as the random range width.
+            Karma = 1,             -- Points per payout, capped by the profile's Karma.Max.
+
+            --- Roll whole points within these fractions of the full cost of the
+            --- next level. The player's existing experience does not reduce the roll.
+            Exp = {
+                MinFraction = 0.01,
+                MaxFraction = 0.03
+            }
+        }
+    },
+
+    --- The server distributes the same font file that clients use for interface text.
+    Fonts = {
+        --- A single family keeps the status and ammunition readouts consistent.
+        HUD = {
+            Family = "Inter",
+            File = "resource/fonts/Inter.ttf",
+
+            --- Limit the number of registered sizes while supporting small screens through 4K.
+            Scales = { 0.75 * 1.15 ^ 2, 1, 1.25, 1.5, 2 }, -- Two 15% increases for the 720p layout.
+
+            --- Base font heights in pixels at 1080p and the weight of each readout.
+            Styles = {
+                --- Account balance above the bars.
+                Money = { Size = 24, Weight = 900 },
+                --- Level and karma beside their icons.
+                Stats = { Size = 18, Weight = 900 },
+                --- Rounds currently available to fire.
+                Ammo = { Size = 28, Weight = 900 },
+                --- Smaller reserve count below the magazine.
+                AmmoReserve = { Size = 18, Weight = 400 }
+            }
+        },
+
+        --- Overhead labels use a single font size per line because the 3D camera scales the entire tag.
+        NameTag = {
+            Family = "Inter",
+            File = "resource/fonts/Inter.ttf",
+
+            --- Use NameTag.Scale to resize the label in world space.
+            Scales = { 1 },
+
+            --- Keep the nickname prominent above the team and profile statistics.
+            Styles = {
+                --- Player nickname centered above the team name.
+                Nick = { Size = 28, Weight = 900 },
+                --- Team name in the team's own color.
+                Team = { Size = 20, Weight = 300 },
+                --- Level and karma beside their icons.
+                Stats = { Size = 14, Weight = 900 }
+            }
+        },
+
+        --- Keep Inter legible at 720p and scale down only when the F4 window would exceed the viewport.
+        Menu = {
+            Family = "Inter",
+            File = "resource/fonts/Inter.ttf",
+
+            --- Fit a 970-pixel window on narrow screens while keeping the same proportions.
+            Scales = { 0.6, 0.75, 0.85, 1 },
+
+            --- Text hierarchy shared by sidebar navigation, lists and forms.
+            Styles = {
+                --- Main form heading.
+                Title = { Size = 27, Weight = 700 },
+                --- List titles and section headings.
+                Name = { Size = 24, Weight = 700 },
+                --- Sidebar labels and regular action buttons.
+                Label = { Size = 20, Weight = 400 },
+                --- Compact actions and roster filters.
+                ButtonSmall = { Size = 17, Weight = 400 },
+                --- Editable values, player names and main actions.
+                Body = { Size = 20, Weight = 500 },
+                --- Counters, filters and secondary details.
+                Small = { Size = 17, Weight = 500 },
+                --- Secondary details below list entries.
+                Detail = { Size = 15, Weight = 500 }
+            }
+        },
+
+        --- Notification cards use a bold heading above a lighter, multiline message.
+        Notify = {
+            Family = "Inter",
+            File = "resource/fonts/Inter.ttf",
+
+            --- Keep the original card dimensions and type sizes on small screens.
+            Scales = { 1 },
+
+            --- The card layout uses the measured height of each text role.
+            Styles = {
+                --- Identifies the kind of notification beside the icon.
+                Title = { Size = 20, Weight = 700 },
+                --- Leaves room for several lines of body text.
+                Body = { Size = 18, Weight = 300 }
+            }
+        }
+    },
+
+    --- Controls the local player's status, ammunition and faction readouts.
+    HUD = {
+        Enabled = true,  -- Set to false for an external HUD. BaseWars will leave stock HUD visibility alone.
+        AnimTime = 0.18, -- Smoothing time in seconds. Zero applies changes instantly.
+        LowAmmo = 5,     -- Highlight the remaining rounds at or below this count.
+        Margin = 20,     -- Distance from the screen edges at 1080p.
+
+        --- Sizes in pixels at 1080p. The HUD scales both corners together on other screens.
+        Dimensions = {
+            Avatar = 92,
+            AvatarExpWidth = 8,
+            HealthBarW = 212,
+            HealthBarH = 14,
+            ArmorBarW = 212,
+            ArmorBarH = 8,
+            AllyRowW = 180,
+            AllyRowH = 48,
+            IconSize = 16
+        }
+    },
+
+    --- Replaces the stock target ID with overhead labels independently of HUD.Enabled.
+    NameTag = {
+        Enabled = true,  -- Set to false to leave target identification to GMod or another addon.
+        MaxDist = 500,   -- Maximum viewing distance in Source units.
+        FadeDist = 150,  -- Fade across the last part of MaxDist. Zero gives a hard cutoff.
+        FadeSpeed = 10,  -- Higher values follow distance changes faster. Zero disables smoothing.
+        Scale = 0.15     -- Source units per pixel on the 3D2D canvas.
+    },
+
+    --- Shoulder camera settings. Distances and offsets are in Source units.
+    ThirdPerson = {
+        Enabled = true,          -- Allow the camera and both ways of toggling it.
+        DefaultActive = true,    -- Start in third person until the player chooses a view.
+        ToggleKey = KEY_LALT,    -- Use KEY_NONE to allow only the bw_thirdperson command.
+        Distance = 50,           -- Distance behind the eyes before collision checks.
+        ShoulderOffset = 20,     -- Positive moves right, negative moves left.
+        HeightOffset = 0,        -- Positive moves up relative to the view.
+        CollisionRadius = 6,     -- Half the width of the camera's collision box.
+        CollisionPadding = 6,    -- Extra clearance from walls along the camera path.
+        SmoothSpeed = 14,        -- Speed of the return after an obstruction. Zero returns instantly.
+        DrawViewerDistance = 24, -- Hide the local model when the camera gets closer than this.
+
+        --- Project the player's aim onto the offset view. Disabling this leaves the
+        --- crosshair to other addons. The stock crosshair stays hidden in third person.
+        Crosshair = {
+            Enabled = true,
+            Range = 10000, -- Maximum aim trace length in Source units.
+            Size = 5,      -- Half the length of each line in pixels.
+            Alpha = 100    -- Opacity of the white crosshair, from 0 to 255.
+        }
+    },
+
+    --- Limits server messages and controls the client notification stack above the ammo HUD.
+    Notify = {
+        Message = "bw_Notify",               -- Server to recipient only.
+        DefaultDuration = 5,                 -- Seconds on screen, excluding time spent waiting.
+        MaxDuration = 30,                    -- Seconds, from 0.75 to 60.
+        MaxTextLength = 512,                 -- UTF-8 characters per message, up to 2048.
+        MaxVisible = 5,                      -- Fewer cards appear when the screen is too short.
+        MaxQueued = 64,                      -- New messages are dropped when the waiting list is full.
+        MaxWidth = 450,                      -- Card width in pixels, including the icon and padding.
+        MaxLines = 6,                        -- Maximum body lines per card.
+        Margin = 16,                         -- Clearance from the screen edges and the ammo readout.
+        Spacing = 8,                         -- Vertical gap between cards in pixels.
+        SlideSpeed = 12,                     -- Higher values move cards into position faster.
+        Opacity = 0.88,                      -- Background opacity from 0 to 1.
+        Sound = "",                          -- Path relative to sound/. An empty path is silent.
+        ErrorSound = "buttons/button10.wav", -- Sandbox plays its own sounds.
+        Log = true                           -- Echo accepted notices to the recipient's console.
+    },
+
+    --- Controls local SQLite storage, automatic saves and client updates.
+    Database = {
+        SaveInterval = 30,       -- Seconds between saves of changed profiles.
+        RetryInterval = 5,       -- Seconds between retries for pending player loads.
+        SlowQueryThreshold = 10, -- Milliseconds before a warning. Zero logs every query.
+
+        --- Methods generated when a field omits Methods. An explicit list replaces these defaults.
+        DefaultMethods = { "Get", "Set" },
+
+        --- Sends changed fields from the server at most once per interval, in seconds.
+        Sync = {
+            Message = "bw_PlayerData",
+            Interval = 0.1,
+            MaxValueBytes = 8192 -- Maximum length of a synchronized TEXT or BigInt value.
+        },
+
+        --- Controls audit cleanup. Set RetentionDays to zero to keep all history.
+        History = {
+            RetentionDays = 30,
+            CleanupInterval = 15, -- Seconds between cleanup batches.
+            BatchSize = 1000,     -- Maximum number of expired records per batch.
+            ReasonBytes = 128     -- Maximum length of a custom audit reason.
+        },
+
+        --- Defines the physical tables and the fields exposed to game code.
+        --- Each key in Profile.Fields names the stored column and, by default, the method suffix.
+        ---
+        --- Required field settings
+        ---   Type     "INTEGER" for safe whole numbers, "REAL" for fractions, "TEXT" for strings,
+        ---            "BOOLEAN" for true or false, or "BigInt" for exact large integers.
+        ---   Default  Initial value for new profiles and Reset. Use quoted decimal digits for
+        ---            BigInt defaults beyond the safe integer range to preserve every digit.
+        ---
+        --- Optional field settings
+        ---   MethodSuffix  Overrides the method suffix to avoid conflicts with existing player methods.
+        ---   Min, Max  Inclusive numeric bounds. Omit either to leave that side unbounded.
+        ---   Methods   Uses DefaultMethods if omitted. Use {} to expose no player methods.
+        ---             All types support "Get", "Set" and "Reset".
+        ---             Numeric types also support "Add", "Remove" and "Has".
+        ---             "Transfer" requires INTEGER or BigInt. "Toggle" requires BOOLEAN.
+        ---   Sync      false (default) keeps values on the server. "private" sends them to the
+        ---             owner and "public" to everyone. Clients only get enabled Get and Has methods.
+        ---   Timestamp  For INTEGER fields with Default = 0, "first" records the first observed
+        ---              login and "last" records each login and logout in Unix seconds.
+        ---              Omit this option for fields that game code updates manually.
+        ---   History   false (default) disables auditing. "full" records every change.
+        ---             "aggregated" combines consecutive matching credits between saves.
+        Tables = {
+            --- Binds persistent profiles to a Lua metatable. Bots use temporary profiles.
+            Profile = {
+                Name = "bw_players",
+                Metatable = "Player",
+
+                --- The identity method returns the exact text key used for online and offline access.
+                Key = {
+                    Column = "steamid64",
+                    Method = "SteamID64",
+                    Pattern = "^[1-9]%d+$",
+                    Length = 17
+                },
+
+                --- Add a named entry to create its column and selected methods at startup.
+                Fields = {
+                    --- Stores the player's whole currency balance.
+                    Money = {
+                        Type = "BigInt",
+                        Default = 5000,
+                        Min = 0,
+                        Methods = { "Get", "Set", "Add", "Remove", "Has", "Transfer" },
+                        Sync = "private",
+                        History = "aggregated"
+                    },
+
+                    --- Public reputation shown on name tags. Penalties can take the score below zero.
+                    Karma = {
+                        Type = "INTEGER",
+                        Default = 0,
+                        Min = -100,
+                        Max = 100,
+                        Methods = { "Get", "Set", "Add", "Remove" },
+                        Sync = "public"
+                    },
+
+                    --- Stores experience points for progression and unlock checks.
+                    Exp = {
+                        Type = "INTEGER",
+                        Default = 0,
+                        Min = 0,
+                        Methods = { "Get", "Set", "Add", "Remove", "Has" },
+                        Sync = "private"
+                    },
+
+                    --- Show the current level on name tags while keeping exact experience private.
+                    Level = {
+                        Type = "INTEGER",
+                        Default = 1,
+                        Min = 1,
+                        Max = 1000,
+                        Methods = { "Get", "Set", "Add", "Remove", "Has" },
+                        Sync = "public"
+                    },
+
+                    --- Counts lifetime kills independently of the current scoreboard.
+                    Kills = {
+                        Type = "INTEGER",
+                        Default = 0,
+                        Min = 0,
+                        MethodSuffix = "TotalKills",
+                        Methods = { "Get", "Set", "Add" },
+                        Sync = "private"
+                    },
+
+                    --- Keeps lifetime deaths separate from GMod's AddDeaths and SetDeaths methods.
+                    Deaths = {
+                        Type = "INTEGER",
+                        Default = 0,
+                        Min = 0,
+                        MethodSuffix = "TotalDeaths",
+                        Methods = { "Get", "Set", "Add" },
+                        Sync = "private"
+                    },
+
+                    --- Stores total time on this server in whole seconds across sessions.
+                    PlayTime = {
+                        Type = "INTEGER",
+                        Default = 0,
+                        Min = 0,
+                        Methods = { "Get", "Set", "Add" },
+                        Sync = "private"
+                    },
+
+                    --- Existing profiles record their first login after this field is added.
+                    FirstJoin = {
+                        Type = "INTEGER",
+                        Default = 0,
+                        Min = 0,
+                        Timestamp = "first",
+                        Methods = { "Get" },
+                        Sync = "private"
+                    },
+
+                    --- Records the latest session boundary, including a normal server shutdown.
+                    LastSeen = {
+                        Type = "INTEGER",
+                        Default = 0,
+                        Min = 0,
+                        Timestamp = "last",
+                        Methods = { "Get" },
+                        Sync = "private"
+                    }
+                }
+            },
+
+            --- Stores changes in the same transaction as the affected profiles.
+            History = {
+                Name = "bw_history",
+
+                --- Maps audit attributes to physical columns. Transfers share the same operation ID.
+                Columns = {
+                    ID = "id",
+                    Operation = "operation_id",
+                    Owner = "steamid64",
+                    Field = "field",
+                    Before = "old_value",
+                    After = "new_value",
+                    Reason = "reason",
+                    Actor = "actor",
+                    Time = "created_at",
+                    Count = "count"
+                }
+            }
+        }
+    },
+
+    --- Use these named shades when a design calls for a specific color.
+    --- For standard UI elements and messages, use the matching role in Colors.
+    Palette = {
+        Transparent = Color(0, 0, 0, 0),
+        Black = Color(0, 0, 0),
+        White = Color(255, 255, 255),
+
+        -- Higher numbers give darker grays.
+        Gray50 = Color(247, 249, 252),
+        Gray100 = Color(235, 239, 245),
+        Gray200 = Color(213, 221, 233),
+        Gray300 = Color(187, 199, 215),
+        Gray400 = Color(158, 173, 194),
+        Gray500 = Color(115, 132, 156),
+        Gray600 = Color(82, 98, 122),
+        Gray700 = Color(55, 67, 87),
+        Gray800 = Color(35, 44, 60),
+        Gray900 = Color(22, 29, 42),
+        Gray950 = Color(12, 17, 26),
+
+        DarkRed = Color(167, 47, 57),
+        Red = Color(255, 107, 107),
+        LightRed = Color(255, 186, 186),
+
+        DarkOrange = Color(176, 76, 24),
+        Orange = Color(255, 151, 77),
+        LightOrange = Color(255, 207, 165),
+
+        DarkAmber = Color(162, 99, 13),
+        Amber = Color(255, 196, 89),
+        LightAmber = Color(255, 226, 167),
+
+        DarkYellow = Color(150, 124, 16),
+        Yellow = Color(255, 223, 87),
+        LightYellow = Color(255, 241, 168),
+
+        DarkLime = Color(89, 128, 28),
+        Lime = Color(176, 224, 87),
+        LightLime = Color(219, 246, 165),
+
+        DarkGreen = Color(33, 134, 84),
+        Green = Color(99, 222, 154),
+        LightGreen = Color(174, 245, 204),
+
+        DarkTeal = Color(20, 125, 115),
+        Teal = Color(66, 211, 188),
+        LightTeal = Color(156, 240, 225),
+
+        DarkCyan = Color(15, 123, 146),
+        Cyan = Color(67, 221, 238),
+        LightCyan = Color(166, 244, 250),
+
+        DarkSky = Color(25, 117, 170),
+        Sky = Color(104, 210, 255),
+        LightSky = Color(182, 234, 255),
+
+        DarkBlue = Color(39, 84, 180),
+        Blue = Color(92, 155, 255),
+        LightBlue = Color(169, 205, 255),
+
+        DarkIndigo = Color(66, 64, 164),
+        Indigo = Color(132, 139, 255),
+        LightIndigo = Color(196, 201, 255),
+
+        DarkViolet = Color(101, 64, 171),
+        Violet = Color(189, 159, 255),
+        LightViolet = Color(224, 211, 255),
+
+        DarkPurple = Color(128, 54, 166),
+        Purple = Color(211, 134, 255),
+        LightPurple = Color(236, 199, 255),
+
+        DarkPink = Color(172, 49, 116),
+        Pink = Color(249, 123, 193),
+        LightPink = Color(255, 193, 229),
+
+        DarkRose = Color(175, 45, 80),
+        Rose = Color(255, 108, 146),
+        LightRose = Color(255, 182, 202)
+    },
+
+    --- Choose colors by purpose so the theme can change without editing individual panels.
+    Colors = {
+        -- Panel surfaces, text and interactive elements.
+        Background = Color(12, 17, 26),
+        Surface = Color(22, 29, 42),
+        SurfaceHover = Color(35, 44, 60),
+        Border = Color(55, 67, 87),
+        Text = Color(235, 239, 245),
+        TextMuted = Color(158, 173, 194),
+        TextDisabled = Color(115, 132, 156),
+        Accent = Color(104, 210, 255),
+        AllyRow = Color(22, 29, 42, 210), -- Keep teammate names readable against bright maps.
+
+        -- Status colors for in-game notifications and other UI feedback.
+        Debug = Color(189, 159, 255),
+        Info = Color(104, 210, 255),
+        Success = Color(99, 222, 154),
+        Warning = Color(255, 196, 89),
+        Error = Color(255, 107, 107),
+
+        --- Common surfaces, controls and status colors for all F4 sections.
+        Menu = {
+            Background = Color(30, 39, 50),
+            Border = Color(73, 89, 106),
+            RowBorder = Color(63, 78, 94),
+            Row = Color(39, 50, 63),
+            Hover = Color(48, 61, 75),
+            Selected = Color(29, 70, 62),
+            OwnFaction = Color(36, 57, 64),
+            OwnFactionHover = Color(43, 68, 73),
+            LeaderBadge = Color(70, 53, 30),
+            OfficerBadge = Color(27, 51, 84),
+            MemberBadge = Color(22, 56, 49),
+            Active = Color(92, 232, 175),
+            Field = Color(22, 30, 40),
+            Sidebar = Color(25, 33, 43),
+            Control = Color(57, 72, 87),
+            Muted = Color(182, 196, 211),
+            Accent = Color(62, 214, 153),
+            Red = Color(240, 115, 120),
+            Gold = Color(235, 192, 102),
+            Grip = Color(63, 91, 91),
+            Danger = Color(90, 35, 40),
+            DangerHover = Color(115, 44, 51)
+        },
+
+        --- BW.Log uses these colors for console output independently of the UI theme.
+        Log = {
+            -- Shared formatting for the timestamp, separators and message body.
+            Time = Color(158, 173, 194),
+            Separator = Color(115, 132, 156),
+            Text = Color(235, 239, 245),
+
+            -- Uppercase keys match the level labels printed by BW.Log.
+            DEBUG = Color(189, 159, 255),
+            INFO = Color(104, 210, 255),
+            SUCCESS = Color(99, 222, 154),
+            WARN = Color(255, 196, 89),
+            ERROR = Color(255, 107, 107)
+        }
+    }
+}

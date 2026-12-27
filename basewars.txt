@@ -1,17 +1,8 @@
 "basewars"
 {
-    "derived_gamemode"  "sandbox"
-    "title"             "BaseWars"
-    "version"           "1.0.0"
-    "maps"              "^bw_"
-    "category"          "pvp"
-    "menusystem"        "1"
-
-    "author_name"       "Brov3r"
-    "author_email"      ""
-    "website"           https://github.com/Brov3r/BaseWars""
-
-    "icon"              ""
-    "info"              "Build a base, defend it, and raid your opponents."
-    "hide"              "0"
+    "base"          "sandbox"
+    "title"         "BaseWars"
+    "category"      "pvp"
+    "maps"          "^bw_"
+    "menusystem"    "1"
 }
