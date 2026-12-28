@@ -388,8 +388,9 @@ BW.Config = {
     },
 
     --- Role keys must match GetUserGroup() exactly. Omitted settings inherit the shared defaults.
-    --- PrefixIcon is a material path and Prefix is optional text such as "[VIP]".
-    --- Both are reserved for other interfaces. Overhead name tags ignore them.
+    --- PrefixIcon sets the scoreboard badge using a built-in Silk path such as "icon16/star.png".
+    --- Missing badges fall back to the user role. Bots always use the computer icon.
+    --- Prefix is optional text such as "[VIP]". Overhead name tags ignore both settings.
     --- ExtraWeapons adds classes to Loadout.Weapons on spawn, e.g. { "weapon_pistol" }.
     --- DeathDrops overrides Economy.DeathDrops. Set Weapons or Money to false to disable that
     --- pickup, or use MoneyPercent = 15 to drop 15% of the balance. Respawn equipment is unchanged.

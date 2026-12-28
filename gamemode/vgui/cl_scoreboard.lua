@@ -17,6 +17,7 @@
 
 ---@class BWScoreboard : EditablePanel # Full-screen Tab overlay with one expandable player at a time.
 ---@field Config table # Config used for the last layout, replaced on Lua refresh.
+---@field RoleIcons table<string, IMaterial> # Silk badges indexed by exact server user group.
 ---@field List DScrollPanel # Scrollable rows below the fixed column headings.
 ---@field Rows table<Player, BWScoreboardRow> # Existing row controls reused across roster changes.
 ---@field Roster Player[] # Read-only engine player list used for the last layout.
@@ -40,8 +41,12 @@ local ui = BW.MenuUI
 local caption, icon, fit = ui.Caption, ui.Icon, ui.Fit
 local round = math.Round
 
+local materials = {}
 local function silk(name)
-    return Material("icon16/" .. name .. ".png", "smooth")
+    if not materials[name] then
+        materials[name] = Material("icon16/" .. name .. ".png", "smooth")
+    end
+    return materials[name]
 end
 
 local icons = {
@@ -51,6 +56,19 @@ local icons = {
     profile = silk("user_go"), copy = silk("page_copy"), copied = silk("tick"),
     sound = silk("sound"), muted = silk("sound_mute"), ping = silk("transmit")
 }
+
+local function loadRoleIcons()
+    local badges = {}
+    for group, role in pairs(BW.Config.Roles) do
+        local path = role.PrefixIcon
+        local name = type(path) == "string" and path:match("^icon16/([%w_]+)%.png$")
+        if name then
+            local image = silk(name)
+            if not image:IsError() then badges[group] = image end
+        end
+    end
+    return badges
+end
 
 local function fill(color, w, h)
     surface.SetDrawColor(color)
@@ -159,7 +177,6 @@ local function update(self, ply, data)
         lighten(data.Stripe, data.FactionColor)
     end
     data.NameColor = ply == LocalPlayer() and colors.Accent or nil
-    data.Icon = ply:IsBot() and icons.bot or faction and icons.group or icons.user
     local level = ply.GetLevel and ply:GetLevel()
     local karma = ply.GetKarma and ply:GetKarma()
     local loading = BW.Config.Text.HUD.Loading
@@ -167,8 +184,10 @@ local function update(self, ply, data)
     data.KarmaColor = karma and (karma > 0 and colors.Success or karma < 0 and colors.Error) or nil
     data.Kills, data.Deaths = tostring(ply:Frags()), tostring(ply:Deaths())
     if ply:IsBot() then
+        data.Icon = icons.bot
         data.Ping, data.PingColor = BW.Config.Text.Scoreboard.Bot, colors.TextMuted
     else
+        data.Icon = self.RoleIcons[ply:GetUserGroup()] or self.RoleIcons.user or icons.user
         local ping = ply:Ping()
         data.Ping = tostring(ping)
         data.PingColor = ping < 80 and colors.Success or ping < 150 and colors.Warning or colors.Error
@@ -337,10 +356,11 @@ local function createRow(self, ply)
         fill(selected and c.Selected or btn:IsHovered() and c.Hover or c.Row, w, h)
         surface.SetDrawColor(data.Stripe)
         surface.DrawRect(0, 2 * s, 3 * s, h - 4 * s)
-        local badge = ply:IsMuted() and icons.muted or data.Icon
-        if btn:IsHovered() or selected then badge = selected and icons.collapse or icons.expand end
-        icon(badge, 14 * s, h / 2, 16 * s)
-        if not ply:IsBot() then icon(icons.ping, w - 79 * s, h / 2, 16 * s) end
+        icon(data.Icon, 14 * s, h / 2, 16 * s)
+        local status = not ply:IsBot() and icons.ping
+        if ply:IsMuted() then status = icons.muted end
+        if btn:IsHovered() or selected then status = selected and icons.collapse or icons.expand end
+        if status then icon(status, w - 79 * s, h / 2, 16 * s) end
         columns(self, 0, h / 2, data)
         return true
     end
@@ -349,6 +369,7 @@ end
 
 local function layout(self, w, h)
     if IsValid(self.List) then self.List:Remove() end
+    if self.Config ~= BW.Config then self.RoleIcons = loadRoleIcons() end
     self.Config, self.Roster, self.Rows = BW.Config, nil, {}
     self.TitleParts = {}
     self.Selected, self.Details, self.AnimatedAt = nil, nil, nil
