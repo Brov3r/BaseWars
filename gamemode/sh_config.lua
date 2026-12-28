@@ -47,6 +47,14 @@ BW.Config = {
             Close = "Close"
         },
 
+        --- One random chat advert per interval. Leave the list empty to pause adverts.
+        --- Each line starts in white with no automatic prefix. Use <#RRGGBB> to change color and <#FFFFFF> to restore white.
+        Adverts = {
+            "<#68D2FF>[BaseWars]: <#EBC066>Press <#68D2FF>F4<#EBC066> to browse factions or create your own.",
+            "<#68D2FF>[BaseWars]: <#EBC066>Type <#68D2FF>/thirdperson<#EBC066> to switch your camera view.",
+            "<#68D2FF>[BaseWars]: <#EBC066>Use <#68D2FF>/faction help<#EBC066> to list faction commands in your console."
+        },
+
         --- Tab scoreboard headings, public profile details and local player actions.
         Scoreboard = {
             Title = "{server}",
@@ -292,6 +300,12 @@ BW.Config = {
         ClickSound = "garrysmod/ui_click.wav",
         SuccessSound = "buttons/button9.wav",
         ErrorSound = "buttons/button10.wav"
+    },
+
+    --- Schedule public chat adverts from Text.Adverts on the shared game clock.
+    Adverts = {
+        Enabled = true,
+        Interval = 180 -- Game seconds between messages. Players joining mid-interval wait for the next one.
     },
 
     --- Set Enabled to false to leave Tab to another scoreboard or the stock gamemode.
