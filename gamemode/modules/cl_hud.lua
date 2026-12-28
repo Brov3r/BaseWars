@@ -8,6 +8,7 @@
 ---@class BWHUD : BWModule # Draws the local profile, vitals and active weapon's ammunition.
 ---@field avatar? BWHexAvatar # Manually painted portrait created on the first enabled layout.
 ---@field ammoY? number # Top of the ammunition display in pixels, absent until the HUD is first enabled.
+---@field allyTop? number # Top edge of the highest visible ally row in pixels, absent when the roster is hidden.
 --- The loader supplies MODULE in this file's private environment.
 ---@diagnostic disable-next-line: undefined-global
 local MODULE = MODULE
@@ -274,6 +275,7 @@ local function drawAllies(hud, ply)
             y = y - hud.allyHeight
             if y < 0 then break end
             drawAlly(hud, row, row.player:Nick(), group.Vitals and group.Vitals[uid], y)
+            hud.allyTop = y
             y = y - hud.gap
         end
     end
@@ -319,6 +321,7 @@ function MODULE:Init()
     end)
     -- Notifications keep their original HUDPaint positions and cover the roster while visible.
     self:Hook("HUDPaintBackground", function(hud)
+        hud.allyTop = nil
         hud.allySetting = hud.allySetting or GetConVar("bw_faction_hud")
         if not hud.allySetting or not hud.allySetting:GetBool() then return end
         local ply = visiblePlayer(hud)

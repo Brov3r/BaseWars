@@ -6,12 +6,16 @@ BW.Config = {
     --- Player-facing text. Translate the values and preserve the named placeholders.
     --- Console diagnostics, audit reasons and internal identifiers stay in code.
     Text = {
-        --- HUD placeholders and number formats. Currency and digit grouping come from Economy.
+        --- HUD readouts and voice range labels. Currency and digit grouping come from Economy.
         HUD = {
             Loading = "...",
             Balance = "{currency}{amount}",
             CompactAmount = "{first}.{fraction}e+{exponent}",
-            AmmoReserve = "/ {count}"
+            AmmoReserve = "/ {count}",
+            VoiceRange = "They can hear you",
+            VoiceEmpty = "No one can hear you",
+            VoiceMore = "+{count}",
+            UnknownSpeaker = "Player #{index}"
         },
 
         --- Card headings by BW.NotifyType and the suffix for text that does not fit.
@@ -295,11 +299,13 @@ BW.Config = {
         Enabled = true
     },
 
-    --- Limit voice chat by distance across all factions.
+    --- Limit voice chat by distance across all factions. Disabling proximity also hides the listener list.
     VoiceChat = {
         Enabled = true, -- Set to false to leave voice rules to GMod or addons.
         MaxDist = 500, -- Inclusive radius in Source units. Zero or less silences everyone.
-        Spatial = true -- Use directional 3D audio with distance attenuation inside the radius.
+        Spatial = true, -- Use directional 3D audio with distance attenuation inside the radius.
+        MaxListenerNames = 5, -- Nearest players including bots shown before +N. Zero hides the list without affecting voice.
+        CustomCards = true -- Replace the stock speaker cards independently of proximity while the HUD is enabled.
     },
 
     --- Map-local groups with free creation. Reserved seats count toward MaxMembers.
@@ -481,6 +487,8 @@ BW.Config = {
                 Money = { Size = 24, Weight = 900 },
                 --- Level and karma beside their icons.
                 Stats = { Size = 18, Weight = 900 },
+                --- Faction name below the nickname on a speaker card.
+                VoiceDetail = { Size = 15, Weight = 500 },
                 --- Rounds currently available to fire.
                 Ammo = { Size = 28, Weight = 900 },
                 --- Smaller reserve count below the magazine.
@@ -910,6 +918,7 @@ BW.Config = {
         TextDisabled = Color(115, 132, 156),
         Accent = Color(104, 210, 255),
         AllyRow = Color(22, 29, 42, 210), -- Keep teammate names readable against bright maps.
+        VoicePanel = Color(12, 17, 26, 228), -- Background for speaker cards on the right.
 
         -- Status colors for in-game notifications and other UI feedback.
         Debug = Color(189, 159, 255),
