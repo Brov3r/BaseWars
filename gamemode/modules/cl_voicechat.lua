@@ -7,8 +7,12 @@ MODULE.Name = "Voice HUD"
 MODULE.Author = "Brov3r"
 MODULE.Dependencies = { "hud" }
 
----@type BWVoiceCard[] # Speakers in start order, including cards finishing their fade.
+---@type table<integer, BWVoiceCard> # Only visible speakers need a panel and Steam avatar.
 local cards = {}
+---@type integer[] # Player indices from oldest to newest, including cards finishing their fade.
+local order
+local hidden, speakerMore = 0, nil
+local speakerCount = {}
 local hud
 local sound = Material("icon16/sound.png", "smooth")
 local distances, nearest, labels, overflow = {}, {}, {}, {}
@@ -91,9 +95,39 @@ local function drawListeners(style)
     end
 end
 
-local function findCard(index)
-    for _, card in ipairs(cards) do
-        if card.Index == index then return card end
+local function removeCard(index)
+    if cards[index] then
+        cards[index]:Remove()
+        cards[index] = nil
+    end
+end
+
+local function syncCards(mod)
+    mod.config, mod.cardLimit = BW.Config, BW.Config.VoiceChat.MaxSpeakerCards
+    local limit = math.max(1, math.floor(mod.cardLimit))
+    local speakers = mod.State.speakers
+    -- Let a card fade only when it does not displace an active speaker.
+    for i = #order, 1, -1 do
+        local index = order[i]
+        if not speakers[index] and (not cards[index] or #order > limit) then
+            removeCard(index)
+            table.remove(order, i)
+        end
+    end
+
+    hidden = math.max(0, #order - limit)
+    speakerCount.count = hidden
+    speakerMore = hidden > 0 and string.Interpolate(BW.Config.Text.HUD.VoiceMore, speakerCount) or nil
+    for i, index in ipairs(order) do
+        if i <= hidden then
+            removeCard(index)
+        elseif not cards[index] then
+            local panel = vgui.Create("BWVoiceCard")
+            --- The registered voice control provides speaker binding and volume history.
+            ---@cast panel BWVoiceCard
+            panel:Bind(speakers[index], index)
+            cards[index] = panel
+        end
     end
 end
 
@@ -106,16 +140,11 @@ local function startVoice(mod, ply, index)
     end
     if not BW.Config.HUD.Enabled or not BW.Config.VoiceChat.CustomCards then return end
 
-    local card = findCard(index)
-    if not card then
-        local panel = vgui.Create("BWVoiceCard")
-        --- The registered voice control provides speaker binding and volume history.
-        ---@cast panel BWVoiceCard
-        card = panel
-        cards[#cards + 1] = card
-    end
-    mod.State.speakers[index] = ply
-    card:Bind(ply, index)
+    local card = cards[index]
+    if not card and not mod.State.speakers[index] then order[#order + 1] = index end
+    mod.State.speakers[index] = ply or NULL
+    if card then card:Bind(ply, index) end
+    syncCards(mod)
     -- Skip the stock VoiceNotify only when its replacement is active.
     return true
 end
@@ -127,12 +156,14 @@ local function endVoice(mod, ply, index)
         mod.State.talker, visible = nil, nil
     end
     mod.State.speakers[index] = nil
-    local card = findCard(index)
+    local card = cards[index]
     if card then card.Closing = true end
+    syncCards(mod)
 end
 
 local function refresh(mod)
     refreshListeners(mod)
+    if mod.config ~= BW.Config or mod.cardLimit ~= BW.Config.VoiceChat.MaxSpeakerCards then syncCards(mod) end
     -- The engine can start a voice before the corresponding player enters the visibility set.
     for index, ply in pairs(mod.State.speakers) do
         if not IsValid(ply) then
@@ -147,7 +178,7 @@ local function refresh(mod)
 end
 
 local function paint()
-    if not visible and #cards == 0 then return end
+    if not visible and #order == 0 then return end
     local style = hud.style or BW.Loader.Fonts.HUD[1]
     drawListeners(style)
     local enabled = BW.Config.HUD.Enabled and BW.Config.VoiceChat.CustomCards
@@ -155,24 +186,39 @@ local function paint()
     local margin = round(BW.Config.HUD.Margin * s)
     -- Match the stock voice list's lower edge, reserving room for allies and ammunition.
     local edge = math.min(round(ScrH() * 0.87), (hud.allyTop or hud.ammoY or ScrH()) - margin)
-    for i = #cards, 1, -1 do
-        local card = cards[i]
+    for i = #order, hidden + 1, -1 do
+        local index = order[i]
+        local card = cards[index]
         if card.Closing then
             card.Fade = math.max(0, card.Fade - dt / 0.2)
         else
             card.Fade = math.min(1, card.Fade + dt / 0.12)
         end
         if card.Closing and card.Fade == 0 then
-            card:Remove()
-            table.remove(cards, i)
+            removeCard(index)
+            table.remove(order, i)
         elseif enabled then
             if card.Style ~= style then card:ApplyStyle(style) end
             local rise = round(16 * s * (1 - card.Fade))
-            card:SetPos(ScrW() - margin - card:GetWide(), edge - card:GetTall() + rise)
+            local y = edge - card:GetTall() + rise
+            card:SetPos(ScrW() - margin - card:GetWide(), y)
             card:SetAlpha(round(255 * card.Fade))
             card:PaintManual()
-            edge = edge - round((card:GetTall() + 6 * s) * card.Fade)
+            -- Keep the count above the top card even while it slides into view.
+            if i == hidden + 1 then
+                edge = y - round(6 * s)
+            else
+                edge = edge - round((card:GetTall() + 6 * s) * card.Fade)
+            end
         end
+    end
+    if enabled and speakerMore then
+        local colors = BW.Config.Colors
+        surface.SetFont(style.Stats)
+        local w, h = round(surface.GetTextSize(speakerMore) + 24 * s), round(28 * s)
+        local x = ScrW() - margin - w
+        draw.RoundedBox(round(8 * s), x, edge - h, w, h, colors.VoicePanel)
+        BW.MenuUI.Caption(speakerMore, style.Stats, x + w / 2, edge - h / 2, colors.Accent, TEXT_ALIGN_CENTER)
     end
 end
 
@@ -180,7 +226,12 @@ end
 function MODULE:Init()
     hud = BW.Loader.Modules.hud
     self.State.speakers = self.State.speakers or {}
-    for index, ply in pairs(self.State.speakers) do startVoice(self, ply, index) end
+    order = self.State.order or {}
+    if not self.State.order then
+        for index in pairs(self.State.speakers) do order[#order + 1] = index end
+        self.State.order = order
+    end
+    syncCards(self)
     self:Hook("PlayerStartVoice", startVoice)
     self:Hook("PlayerEndVoice", endVoice)
     self:Hook("HUDPaint", paint)
@@ -189,9 +240,6 @@ end
 
 --- Releases manually painted cards and their avatars on reload. Client only. Returns nothing.
 function MODULE:Shutdown()
-    for i = #cards, 1, -1 do
-        cards[i]:Remove()
-        cards[i] = nil
-    end
+    for index in pairs(cards) do removeCard(index) end
     visible = nil
 end

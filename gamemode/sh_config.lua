@@ -305,7 +305,8 @@ BW.Config = {
         MaxDist = 500, -- Inclusive radius in Source units. Zero or less silences everyone.
         Spatial = true, -- Use directional 3D audio with distance attenuation inside the radius.
         MaxListenerNames = 5, -- Nearest players including bots shown before +N. Zero hides the list without affecting voice.
-        CustomCards = true -- Replace the stock speaker cards independently of proximity while the HUD is enabled.
+        CustomCards = true, -- Replace the stock speaker cards independently of proximity while the HUD is enabled.
+        MaxSpeakerCards = 5 -- Most recent speakers shown on the right before +N. Minimum one card.
     },
 
     --- Map-local groups with free creation. Reserved seats count toward MaxMembers.
