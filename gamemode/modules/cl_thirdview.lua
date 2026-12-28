@@ -28,6 +28,10 @@ end
 -- Leave special views to sandbox without changing the player's preferred perspective.
 local function canUse(ply)
     if not BW.Config.ThirdPerson.Enabled or not IsValid(ply) or ply ~= LocalPlayer() then return false end
+    local menu = BW.Loader.Modules.escapemenu
+    --- The temporary orbit takes priority without changing the saved perspective.
+    ---@cast menu BWEscapeMenu?
+    if menu and menu:IsOpen() then return false end
     if not ply:Alive() or ply:InVehicle() or ply:GetObserverMode() ~= OBS_MODE_NONE then return false end
     if ply:GetViewEntity() ~= ply or ply:IsDrivingEntity() or ply:IsPlayingTaunt() then return false end
     local weapon = ply:GetActiveWeapon()
