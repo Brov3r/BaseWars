@@ -55,6 +55,68 @@ BW.Config = {
             "<#68D2FF>[BaseWars]: <#EBC066>Use <#68D2FF>/faction help<#EBC066> to list faction commands in your console."
         },
 
+        --- Channel names, message labels and controls in the client chat box.
+        ChatBox = {
+            Global = "Global",
+            Faction = "Faction",
+            Team = "Team",
+            Private = "[{channel}] ",
+            Dead = "[DEAD] ",
+            Prefix = "{prefix} ",
+            FactionTag = "[{tag}] ",
+            Speaker = "{name}: ",
+            Placeholder = "Type a message...",
+            Length = "{count} / {limit}",
+            TooLong = "Limit exceeded ({count} / {limit})",
+            SlowDown = "Wait a moment before sending again.",
+            Emoji = ":{name}:",
+            Picker = "Emoji",
+            Send = "Send",
+            CopyHint = "Right-click a message to copy",
+            CopyHintShort = "Right-click to copy",
+            Copied = "Message copied",
+            Latest = "Jump to latest",
+            LinkUnavailable = "{label} (link not configured)",
+            Mention = "Mention",
+            MentionCode = "@{name} ",
+            TimeFormat = "%H:%M",
+
+            --- Local preferences and units shown in the chat settings window.
+            Settings = {
+                Title = "Chat settings",
+                Width = "Chat width",
+                Lines = "Visible lines",
+                Font = "Font size",
+                DisplayTime = "Show messages for",
+                Opacity = "Background opacity",
+                Timestamps = "Show timestamps",
+                Animation = "Animate new messages",
+                Sound = "Mention sound",
+                Suggestions = "Show suggestions",
+                Pixels = "{value} px",
+                Seconds = "{value} s",
+                Percent = "{value}%",
+                Reset = "Reset",
+                Apply = "Apply"
+            },
+
+            --- Command hints use the canonical names in Commands.Options, including for aliases.
+            Commands = {
+                drop = "Drop your active weapon",
+                dropmoney = "<amount>   Drop cash",
+                faction = "<action>   Manage your faction",
+                factionhalo = "Toggle ally outlines",
+                thirdperson = "Toggle third-person view"
+            },
+
+            --- Tooltip names referenced by the Label keys in ChatBox.Links.
+            Links = {
+                Website = "Website",
+                Discord = "Discord",
+                Donate = "Donate"
+            }
+        },
+
         --- Tab scoreboard headings, public profile details and local player actions.
         Scoreboard = {
             Title = "{server}",
@@ -314,6 +376,94 @@ BW.Config = {
         Message = "bw_Chat",              -- One long message per request and per filtered delivery.
         MaxLength = 500,                  -- UTF-8 characters per line of input, including emoji shortcodes (1 to 2048).
         LongMessageInterval = 1,          -- Minimum seconds between long messages from one player.
+        ServerIcon = "icon16/information.png", -- Silk badge for system messages and chat.AddText.
+        Width = 560,                      -- Panel width in pixels at 1080p, limited by available screen space.
+        Lines = 14,                       -- Maximum visible lines, including wrapped text. Shorter screens fit fewer rows.
+        History = 100,                    -- Recent messages retained locally for scrolling.
+        DisplayTime = 10,                 -- Seconds before a message starts fading while chat is closed.
+        FadeTime = 1,                     -- Seconds to fade away. Zero hides expired messages immediately.
+        MentionSound = "buttons/blip1.wav", -- Local cue for incoming @mentions. An empty path disables it.
+        MentionCooldown = 3,              -- Minimum seconds between cues. Highlighting is never throttled.
+
+        --- Ordered shortcuts under the input. Set URL to an http(s) address or leave it empty to dim the button.
+        --- Copy a row to add a shortcut. Label refers to Text.ChatBox.Links. Set Enabled to false to hide a row.
+        Links = {
+            --- Main community website.
+            { Enabled = true, Label = "Website", Icon = "icon16/world_link.png", URL = "https://github.com/Brov3r/BaseWars" },
+            --- Discord invite for this server.
+            { Enabled = true, Label = "Discord", Icon = "icon16/comments.png",   URL = "" },
+            --- Page where players can support the server.
+            { Enabled = true, Label = "Donate",  Icon = "icon16/coins.png",      URL = "" }
+        },
+
+        --- Shortcodes such as :smile: map to built-in Silk names without the icon16/ path or extension.
+        --- Unknown shortcodes stay literal in the message.
+        Emojis = {
+            smile = "emoticon_smile",
+            grin = "emoticon_grin",
+            happy = "emoticon_happy",
+            wink = "emoticon_wink",
+            sad = "emoticon_unhappy",
+            wow = "emoticon_surprised",
+            tongue = "emoticon_tongue",
+            evil = "emoticon_evilgrin",
+            cute = "emoticon_waii",
+            heart = "heart",
+            up = "thumb_up",
+            down = "thumb_down",
+            star = "star",
+            yes = "accept",
+            no = "cross",
+            cake = "cake",
+            drink = "drink",
+            music = "music",
+            money = "money",
+            coins = "coins",
+            bomb = "bomb",
+            power = "lightning",
+            shield = "shield",
+            alert = "exclamation",
+            fire = "fire",
+            gun = "gun",
+            printer = "printer",
+            ruby = "ruby",
+            medal = "medal_gold_1",
+            award = "award_star_gold_1",
+            home = "house",
+            brick = "brick",
+            build = "bricks",
+            wrench = "wrench",
+            lock = "lock",
+            key = "key",
+            box = "package",
+            shop = "cart",
+            team = "group",
+            flag = "flag_red",
+            eye = "eye",
+            stop = "stop",
+            help = "help",
+            bell = "bell",
+            time = "hourglass",
+            idea = "lightbulb",
+            magic = "wand",
+            bug = "bug",
+            monkey = "monkey",
+            penguin = "tux",
+            coffee = "cup",
+            pill = "pill",
+            game = "controller",
+            ball = "sport_soccer",
+            eightball = "sport_8ball",
+            car = "car",
+            truck = "lorry",
+            camera = "camera",
+            map = "map",
+            sun = "weather_sun",
+            snow = "weather_snow",
+            rain = "weather_rain",
+            storm = "weather_lightning",
+            rainbow = "rainbow"
+        }
     },
 
     --- Set Enabled to false to leave Tab to another scoreboard or the stock gamemode.
@@ -424,9 +574,10 @@ BW.Config = {
     },
 
     --- Role keys must match GetUserGroup() exactly. Omitted settings inherit the shared defaults.
-    --- PrefixIcon sets the scoreboard badge using a built-in Silk path such as "icon16/star.png".
-    --- Missing badges fall back to the user role. Bots always use the computer icon.
-    --- Prefix is optional text such as "[VIP]". Overhead name tags ignore both settings.
+    --- PrefixIcon sets the chat and scoreboard badge using a built-in Silk path such as "icon16/star.png".
+    --- Missing badges fall back to the user role. The scoreboard gives bots a computer icon.
+    --- Prefix is optional chat text. PrefixColor accepts Color(255, 160, 70) or a key in Palette, then Colors.Menu.
+    --- Nicknames use the team color regardless of the role.
     --- ExtraWeapons adds classes to Loadout.Weapons on spawn, e.g. { "weapon_pistol" }.
     --- DeathDrops overrides Economy.DeathDrops. Set Weapons or Money to false to disable that
     --- pickup, or use MoneyPercent = 15 to drop 15% of the balance. Respawn equipment is unchanged.
@@ -437,7 +588,8 @@ BW.Config = {
         --- Regular players use the standard loadout, death drops and rewards.
         ["user"] = {
             PrefixIcon = "icon16/user.png",
-            Prefix = "",
+            Prefix = "[User]",
+            PrefixColor = "Gray300",
             ExtraWeapons = {},
             DeathDrops = {}
         },
@@ -445,7 +597,8 @@ BW.Config = {
         --- Superadmins keep the standard rewards and can receive extra tools.
         ["superadmin"] = {
             PrefixIcon = "icon16/shield.png",
-            Prefix = "",
+            Prefix = "[Owner]",
+            PrefixColor = Color(150, 225, 60),
             ExtraWeapons = {},
             DeathDrops = {}
         },
@@ -453,7 +606,8 @@ BW.Config = {
         --- VIPs receive a cash bonus on payday.
         ["vip"] = {
             PrefixIcon = "icon16/star.png",
-            Prefix = "",
+            Prefix = "[VIP]",
+            PrefixColor = "Gold",
             ExtraWeapons = {},
             DeathDrops = {},
             Payday = { Money = 1.2, Karma = 1, Exp = 1 }
@@ -516,6 +670,33 @@ BW.Config = {
                 Ammo = { Size = 28, Weight = 900 },
                 --- Smaller reserve count below the magazine.
                 AmmoReserve = { Size = 18, Weight = 400 }
+            }
+        },
+
+        --- Use one typeface for both the passive feed and the editable chat history.
+        ChatBox = {
+            Family = "Inter",
+            File = "resource/fonts/Inter.ttf",
+
+            --- Keep text readable on smaller screens and increase it through 4K.
+            Scales = { 0.9, 1, 1.25, 1.5, 2 },
+
+            --- Distinguish sender information from message text and secondary controls.
+            Styles = {
+                --- Message body and text entry.
+                Body = { Size = 18, Weight = 500 },
+                --- Sender names, role prefixes and faction tags.
+                Name = { Size = 18, Weight = 750 },
+                --- Compact message text for the local font selector.
+                SmallBody = { Size = 16, Weight = 500 },
+                --- Compact sender and mention labels.
+                SmallName = { Size = 16, Weight = 750 },
+                --- Large message text for the local font selector.
+                LargeBody = { Size = 20, Weight = 500 },
+                --- Large sender and mention labels.
+                LargeName = { Size = 20, Weight = 750 },
+                --- Channel selector and history hints.
+                Detail = { Size = 15, Weight = 600 }
             }
         },
 
@@ -949,6 +1130,15 @@ BW.Config = {
         Success = Color(99, 222, 154),
         Warning = Color(255, 196, 89),
         Error = Color(255, 107, 107),
+
+        --- Chat surfaces appear only while typing. The passive feed uses a text shadow instead.
+        ChatBox = {
+            Panel = Color(13, 14, 17, 224),
+            Input = Color(34, 39, 43, 244),
+            Hover = Color(65, 78, 89, 160),
+            Mention = Color(255, 209, 111),
+            Message = Color(245, 246, 248)
+        },
 
         --- Darken the map behind Tab while keeping individual rows and actions distinct.
         Scoreboard = {
