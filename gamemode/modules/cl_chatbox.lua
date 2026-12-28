@@ -6,7 +6,7 @@ local MODULE = MODULE
 
 MODULE.Name = "Chat Box"
 MODULE.Author = "Brov3r"
-MODULE.Dependencies = { "factions", "chat", "chatmentions", "chatsettings" }
+MODULE.Dependencies = { "factions", "chat", "chatmentions", "chatsettings", "chattyping" }
 
 ---@type BWChatBox? # Current input window, absent when the stock chat is in use.
 local window

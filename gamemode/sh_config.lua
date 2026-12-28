@@ -419,6 +419,7 @@ BW.Config = {
     ChatBox = {
         Enabled = true,                   -- Disable to leave input and display to GMod or another chat addon.
         Message = "bw_Chat",              -- One long message per request and per filtered delivery.
+        TypingMessage = "bw_ChatTyping",  -- Only the open or closed state of the custom chat window.
         MaxLength = 500,                  -- UTF-8 characters per line of input, including emoji shortcodes (1 to 2048).
         LongMessageInterval = 1,          -- Minimum seconds between long messages from one player.
         ServerIcon = "icon16/information.png", -- Silk badge for system messages and chat.AddText.
