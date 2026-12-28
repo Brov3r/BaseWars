@@ -18,6 +18,8 @@
 ---@field Offset integer # Number of lines scrolled up from the newest message.
 ---@field Count integer # Number of rows the viewport can display.
 ---@field Step integer # Vertical distance in pixels between adjacent baselines.
+---@field StampWidth integer # Width reserved for the clock in pixels, zero when timestamps are hidden.
+---@field StampAdvance integer # Width of the clock and its separator in pixels, zero when hidden.
 ---@field Style table # Scaled chat fonts supplied by the loader.
 ---@field Options table # Client display duration, timestamp and animation preferences.
 ---@field CopiedUntil? number # Real time in seconds until the copy confirmation expires.
@@ -62,9 +64,10 @@ local function layoutMessage(self, message)
     nextLine()
     line[1] = { x = marker, icon = message.icon }
     if self.Options.Timestamps == 1 and message.stamp then
-        surface.SetFont(style.Detail)
-        line[2] = { x = x, text = message.stamp, font = style.Detail, color = BW.Config.Colors.TextMuted }
-        x = x + surface.GetTextSize(message.stamp) + gap
+        local color = BW.Config.Colors.TextMuted
+        line[2] = { x = x, text = message.stamp, font = style.Detail, color = color }
+        line[3] = { x = x + self.StampWidth, text = BW.Config.Text.ChatBox.TimeSeparator, font = style.Detail, color = color }
+        x = x + self.StampAdvance
     end
     for _, part in ipairs(message.parts) do
         if part.icon then
@@ -156,6 +159,19 @@ function PANEL:Configure(history, style, count, step, options)
     self.History, self.Style = history, style
     self.Count, self.Step = count, step
     self.IconSize = round(16 * style.Scale)
+    self.StampWidth, self.StampAdvance = 0, 0
+    if options.Timestamps == 1 then
+        -- Inter has proportional digits. Reserve one column for the widest clock at this scale.
+        local text = BW.Config.Text.ChatBox
+        local sample = os.date(text.TimeFormat)
+        surface.SetFont(style.Detail)
+        for digit = 0, 9 do
+            local probe = sample:gsub("%d", tostring(digit))
+            local width = surface.GetTextSize(probe)
+            self.StampWidth = math.max(self.StampWidth, width)
+        end
+        self.StampAdvance = self.StampWidth + surface.GetTextSize(text.TimeSeparator)
+    end
     self.Lines, self.Offset = {}, 0
     self.Bar = createBar(self)
     for _, message in ipairs(history) do layoutMessage(self, message) end

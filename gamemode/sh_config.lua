@@ -99,6 +99,7 @@ BW.Config = {
             Mention = "Mention",
             MentionCode = "@{name} ",
             TimeFormat = "%H:%M",
+            TimeSeparator = " • ",
 
             --- Local preferences and units shown in the chat settings window.
             Settings = {
