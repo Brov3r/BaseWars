@@ -3,7 +3,7 @@ if SERVER then
 end
 
 SWEP.Base = "weapon_base"
-SWEP.PrintName = BW.Config.Text.Weapons.Hands
+SWEP.PrintName = "#basewars.hands"
 SWEP.Author = "Brov3r"
 SWEP.HoldType = "normal"
 

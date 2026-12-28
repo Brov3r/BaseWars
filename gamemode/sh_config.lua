@@ -326,9 +326,9 @@ BW.Config = {
             WeaponCase = "Weapon Case"
         },
 
-        --- Weapon names and selection symbols shown in the weapon selector.
+        --- Weapon selection symbols and magazine counts shared by the client displays.
         Weapons = {
-            Hands = "Hands",
+            Ammo = "{clip} / {reserve}",
             HandsGlyph = "C" -- Icon in the creditslogo font. Keep this glyph when translating.
         }
     },
@@ -691,6 +691,8 @@ BW.Config = {
                 Stats = { Size = 18, Weight = 900 },
                 --- Faction name below the nickname on a speaker card.
                 VoiceDetail = { Size = 15, Weight = 500 },
+                --- Compact slot keys, weapon names and ammunition in the selector.
+                Weapon = { Size = 15, Weight = 500 },
                 --- Distinguish participants from the smaller cause of death on each kill feed card.
                 KillName = { Size = 15, Weight = 600 },
                 KillCause = { Size = 13, Weight = 500 },
@@ -817,6 +819,13 @@ BW.Config = {
         AnimTime = 0.18, -- Smoothing time in seconds. Zero applies changes instantly.
         LowAmmo = 5,     -- Highlight the remaining rounds at or below this count.
         Margin = 20,     -- Distance from the screen edges at 1080p.
+
+        --- Show occupied weapon slots above the crosshair. The client's hud_fastswitch controls confirmation.
+        WeaponSelector = {
+            Enabled = true,    -- Disable to leave slot keys and wheel selection to GMod.
+            Duration = 2.5,    -- Seconds to confirm a choice after the last input.
+            FastDuration = 0.8 -- Seconds to show the result of an immediate switch.
+        },
 
         --- Show one card per death in the upper right, including NPC and environmental deaths.
         KillFeed = {
@@ -1166,6 +1175,12 @@ BW.Config = {
         Success = Color(99, 222, 154),
         Warning = Color(255, 196, 89),
         Error = Color(255, 107, 107),
+
+        --- Use translucent graphite cards and a subtle inset behind the highlighted weapon.
+        WeaponSelector = {
+            Panel = Color(14, 18, 24, 218),
+            Highlight = Color(255, 255, 255, 14)
+        },
 
         --- Contrast the cause of death against the card. Personal events use Accent and Error.
         KillFeed = {

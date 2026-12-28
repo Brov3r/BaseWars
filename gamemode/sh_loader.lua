@@ -10,6 +10,7 @@ local directory = engine.ActiveGamemode() .. "/gamemode/"
 ---@field Fonts table<string, table[]> # Client font names grouped by configuration key and display scale.
 ---@field fontCache table<string, boolean> # Registered resource paths on the server or font names on the client.
 ---@field fontConfig? table # Last font configuration processed in this realm, absent before startup.
+---@field localizationCache? table<string, boolean> # Translation paths already registered for download. Absent on the client.
 ---@field order BWModule[] # Active modules in startup order for reverse shutdown.
 ---@field generation integer # Last activation number assigned to a module in this realm.
 ---@field base table # Shared methods retained by existing module instances across refreshes.
@@ -62,6 +63,21 @@ local function loadFonts()
         end
     end
     loader.Fonts = groups
+end
+
+--- Registers only BaseWars translations from the shared localization directory. Server only. Returns nothing.
+local function loadLocalization()
+    local root = "resource/localization/"
+    local _, locales = file.Find(root .. "*", "GAME")
+    loader.localizationCache = loader.localizationCache or {}
+
+    for _, locale in ipairs(locales or {}) do
+        local path = root .. locale .. "/basewars.properties"
+        if not loader.localizationCache[path] and file.Exists(path, "GAME") then
+            resource.AddFile(path)
+            loader.localizationCache[path] = true
+        end
+    end
 end
 
 ---@class BWModule # One module instance in the current realm, managed by the BaseWars loader.
@@ -431,6 +447,9 @@ end
 ---@param force boolean # Request a content check after startup or a native Auto Refresh event.
 local function refresh(force)
     local started = SysTime()
+    if SERVER and force then
+        run("sh_loader.lua", "Localization", loadLocalization)
+    end
     if loader.fontConfig ~= BW.Config.Fonts then
         loader.fontConfig = BW.Config.Fonts
         run("sh_config.lua", "Fonts", loadFonts)
