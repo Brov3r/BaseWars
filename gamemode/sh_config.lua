@@ -18,6 +18,14 @@ BW.Config = {
             UnknownSpeaker = "Player #{index}"
         },
 
+        --- Localized labels for the player, missing names and deaths without an attacker.
+        KillFeed = {
+            You = "#basewars.killfeed.you",
+            Suicide = "#basewars.killfeed.suicide",
+            Environment = "#basewars.killfeed.environment",
+            Unknown = "#basewars.killfeed.unknown"
+        },
+
         --- Card headings by BW.NotifyType and the suffix for text that does not fit.
         Notify = {
             Info = "Info",
@@ -683,6 +691,9 @@ BW.Config = {
                 Stats = { Size = 18, Weight = 900 },
                 --- Faction name below the nickname on a speaker card.
                 VoiceDetail = { Size = 15, Weight = 500 },
+                --- Distinguish participants from the smaller cause of death on each kill feed card.
+                KillName = { Size = 15, Weight = 600 },
+                KillCause = { Size = 13, Weight = 500 },
                 --- Rounds currently available to fire.
                 Ammo = { Size = 28, Weight = 900 },
                 --- Smaller reserve count below the magazine.
@@ -806,6 +817,14 @@ BW.Config = {
         AnimTime = 0.18, -- Smoothing time in seconds. Zero applies changes instantly.
         LowAmmo = 5,     -- Highlight the remaining rounds at or below this count.
         Margin = 20,     -- Distance from the screen edges at 1080p.
+
+        --- Show one card per death in the upper right, including NPC and environmental deaths.
+        KillFeed = {
+            Enabled = true,  -- Disable to restore the stock GMod feed.
+            MaxVisible = 5,  -- Between 1 and 8 cards, reduced if the screen is too short.
+            MaxQueued = 64,  -- Waiting events only (1 to 256). Ignore new arrivals when full.
+            Duration = 10    -- Seconds on screen, excluding time in the queue. Clients can override hud_deathnotice_time.
+        },
 
         --- Sizes in pixels at 1080p. The HUD scales both corners together on other screens.
         Dimensions = {
@@ -1147,6 +1166,12 @@ BW.Config = {
         Success = Color(99, 222, 154),
         Warning = Color(255, 196, 89),
         Error = Color(255, 107, 107),
+
+        --- Contrast the cause of death against the card. Personal events use Accent and Error.
+        KillFeed = {
+            Panel = Color(17, 22, 30, 226),
+            Cause = Color(34, 43, 55, 240)
+        },
 
         --- Chat surfaces appear only while typing. The passive feed uses a text shadow instead.
         ChatBox = {
