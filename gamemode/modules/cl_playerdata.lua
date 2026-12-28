@@ -12,7 +12,9 @@ local meta, fields, big, cache, channel
 
 local function read(ply, key)
     if not IsValid(ply) then return nil end
-    if fields[key].Sync == "private" and ply ~= LocalPlayer() then return nil end
+    -- A config refresh can change scoreboard visibility without reinstalling player methods.
+    local field = BW.Config.Database.Tables.Profile.Fields[key]
+    if not field or not field.Sync or (field.Sync == "private" and ply ~= LocalPlayer()) then return nil end
     local values = cache[ply:UserID()]
     if values then return values[key] end
 end

@@ -43,6 +43,31 @@ BW.Config = {
             Close = "Close"
         },
 
+        --- Tab scoreboard headings, public profile details and local player actions.
+        Scoreboard = {
+            Title = "{server}",
+            Name = "NAME",
+            Faction = "FACTION",
+            Level = "LVL",
+            Karma = "KARMA",
+            Kills = "K",
+            Deaths = "D",
+            Ping = "PING",
+            Bot = "BOT",
+            FirstJoin = "First joined {date}",
+            DateFormat = "%d.%m.%Y",
+            PlayTime = "Played {hours}h {minutes}m",
+            TotalKills = "Total kills {kills}",
+            TotalDeaths = "Total deaths {deaths}",
+            FactionRole = "Faction role  ·  {rank}",
+            NoRank = "None",
+            ServerGroup = "Server group  ·  {group}",
+            Mute = "Mute",
+            Unmute = "Unmute",
+            Copied = "Copied",
+            Players = "Current Players {count}"
+        },
+
         --- Faction commands, private invitations, membership events and local visibility settings.
         Factions = {
             Citizen = "Citizen", -- Reserved label for players without a faction. It grants no membership.
@@ -263,6 +288,11 @@ BW.Config = {
         ClickSound = "garrysmod/ui_click.wav",
         SuccessSound = "buttons/button9.wav",
         ErrorSound = "buttons/button10.wav"
+    },
+
+    --- Set Enabled to false to leave Tab to another scoreboard or the stock gamemode.
+    Scoreboard = {
+        Enabled = true
     },
 
     --- Map-local groups with free creation. Reserved seats count toward MaxMembers.
@@ -496,6 +526,25 @@ BW.Config = {
             }
         },
 
+        --- Scale the Tab roster independently of the fixed-size F4 menu.
+        Scoreboard = {
+            Family = "Inter",
+            File = "resource/fonts/Inter.ttf",
+
+            --- Keep the columns legible on small screens and match the row height on larger displays.
+            Scales = { 0.7, 0.85, 1, 1.25, 1.5, 2 },
+
+            --- Use a light heading above the more compact roster and player actions.
+            Styles = {
+                --- Server name above the column headings.
+                Title = { Size = 38, Weight = 300 },
+                --- Column headings, row values and player count.
+                Body = { Size = 19, Weight = 400 },
+                --- Public profile details and actions below the selected row.
+                Detail = { Size = 16, Weight = 400 }
+            }
+        },
+
         --- Notification cards use a bold heading above a lighter, multiline message.
         Notify = {
             Family = "Inter",
@@ -688,14 +737,14 @@ BW.Config = {
                         Sync = "public"
                     },
 
-                    --- Counts lifetime kills independently of the current scoreboard.
+                    --- Public lifetime player kills, separate from the current session's frags.
                     Kills = {
                         Type = "INTEGER",
                         Default = 0,
                         Min = 0,
                         MethodSuffix = "TotalKills",
                         Methods = { "Get", "Set", "Add" },
-                        Sync = "private"
+                        Sync = "public"
                     },
 
                     --- Keeps lifetime deaths separate from GMod's AddDeaths and SetDeaths methods.
@@ -705,26 +754,26 @@ BW.Config = {
                         Min = 0,
                         MethodSuffix = "TotalDeaths",
                         Methods = { "Get", "Set", "Add" },
-                        Sync = "private"
+                        Sync = "public"
                     },
 
-                    --- Stores total time on this server in whole seconds across sessions.
+                    --- Public time on this server in whole seconds, updated at saves and disconnects.
                     PlayTime = {
                         Type = "INTEGER",
                         Default = 0,
                         Min = 0,
                         Methods = { "Get", "Set", "Add" },
-                        Sync = "private"
+                        Sync = "public"
                     },
 
-                    --- Existing profiles record their first login after this field is added.
+                    --- The scoreboard shows the first recorded login date for each profile.
                     FirstJoin = {
                         Type = "INTEGER",
                         Default = 0,
                         Min = 0,
                         Timestamp = "first",
                         Methods = { "Get" },
-                        Sync = "private"
+                        Sync = "public"
                     },
 
                     --- Records the latest session boundary, including a normal server shutdown.
@@ -860,6 +909,16 @@ BW.Config = {
         Success = Color(99, 222, 154),
         Warning = Color(255, 196, 89),
         Error = Color(255, 107, 107),
+
+        --- Darken the map behind Tab while keeping individual rows and actions distinct.
+        Scoreboard = {
+            Backdrop = Color(7, 8, 10, 182),
+            Row = Color(13, 14, 17, 179),
+            Hover = Color(34, 39, 43, 220),
+            Selected = Color(17, 19, 22, 225),
+            Details = Color(12, 14, 17, 210),
+            Accent = Color(47, 237, 167)
+        },
 
         --- Common surfaces, controls and status colors for all F4 sections.
         Menu = {
