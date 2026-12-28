@@ -1,70 +1,113 @@
+---@class BWChatSlider : DSlider # Native horizontal slider with a custom-painted handle.
+---@field Knob DButton # Handle created by Derma to capture mouse drags.
+
 ---@class BWChatSettingsDialog : EditablePanel # Popup editing a private draft until Apply is pressed.
 ---@field Owner BWChatBox # Chat window to refocus on cancellation.
 local PANEL = {}
-local ui = BW.MenuUI
-local minus = Material("icon16/delete.png", "smooth")
-local plus = Material("icon16/add.png", "smooth")
+local ui, round = BW.MenuUI, math.Round
+local tick = Material("icon16/tick.png", "smooth")
 local close = Material("icon16/cross.png", "smooth")
 local gear = Material("icon16/cog.png", "smooth")
+local WIDTH, ROW = 388, 32
 
 --- Derma controls support per-instance painting and input callbacks.
 ---@diagnostic disable: inject-field
-local function control(card, style, x, y, width, image, label, action)
+local function control(card, style, x, y, width, label, action, primary)
     local btn = ui.Button(card)
-    local scale = style.Scale
-    ui.Place(btn, scale, x, y, width, 28)
+    local s = style.Scale
+    ui.Place(btn, s, x, y, width, ROW)
     btn.Paint = function(button, w, h)
         local c = BW.Config.Colors
-        draw.RoundedBox(4 * scale, 0, 0, w, h, button:IsHovered() and c.SurfaceHover or c.ChatBox.Input)
-        if image then
-            ui.Icon(image, (w - 16 * scale) / 2, h / 2, 16 * scale)
-        else
-            ui.Caption(label, style.Detail, w / 2, h / 2, c.Text, TEXT_ALIGN_CENTER)
+        local hover = button:IsHovered()
+        if not label then
+            if hover then draw.RoundedBox(round(5 * s), 0, 0, w, h, c.ChatBox.Hover) end
+            ui.Icon(close, (w - 16 * s) / 2, h / 2, 16 * s)
+            return true
         end
+        local fill = hover and c.ChatBox.Hover or c.ChatBox.Input
+        if primary then fill = hover and BW.Config.Palette.LightSky or c.Accent end
+        draw.RoundedBox(round(5 * s), 0, 0, w, h, fill)
+        ui.Caption(label, style.Detail, w / 2, h / 2, primary and c.Background or c.Text, TEXT_ALIGN_CENTER)
         return true
     end
     btn.DoClick = action
 end
 
-local function setting(card, style, settings, values, field, y)
-    local s, text, key = style.Scale, BW.Config.Text.ChatBox.Settings, field.key
-    local row = ui.Button(card)
-    ui.Place(row, s, 12, y, 336, 30)
-    local label = ui.Fit(text[key], style.Detail, 192 * s)
-    local display
-    local function change(direction)
-        if not field.step then
-            values[key] = 1 - values[key]
-            return
-        end
-        if direction ~= 0 then
-            values[key] = math.Clamp(values[key] + direction * field.step, field.min, field.max)
-        end
-        local value = values[key]
-        if key == "Font" then value = settings:Fonts(value, style).Size end
-        display = field.unit and string.Interpolate(text[field.unit], { value = value }) or tostring(value)
-    end
-    row.Paint = function(btn, w, h)
-        local c = BW.Config.Colors
-        ui.Caption(label, style.Detail, 4 * s, h / 2, btn:IsHovered() and c.Text or c.Menu.Muted)
-        if field.step then
-            ui.Caption(display, style.Detail, w - 66 * s, h / 2, c.Text, TEXT_ALIGN_CENTER)
-        else
-            local on = values[key] == 1
-            draw.RoundedBox(10 * s, w - 42 * s, 5 * s, 42 * s, 20 * s, on and c.Menu.Accent or c.Menu.Control)
-            draw.RoundedBox(7 * s, w - (on and 17 or 39) * s, 8 * s, 14 * s, 14 * s, c.Text)
-        end
+local function checkbox(card, style, values, key, x, y)
+    local s, width = style.Scale, (WIDTH - 28) / 2
+    local btn = ui.Button(card)
+    ui.Place(btn, s, x, y, width, ROW)
+    local label = ui.Fit(BW.Config.Text.ChatBox.Settings[key], style.Detail, (width - 34) * s)
+    local size, edge = round(18 * s), math.max(1, round(s))
+    btn.Paint = function(button, w, h)
+        local c, on = BW.Config.Colors, values[key] == 1
+        local left, top = round(4 * s), round((h - size) / 2)
+        if button:IsHovered() then draw.RoundedBox(round(5 * s), 0, 0, w, h, c.ChatBox.Hover) end
+        draw.RoundedBox(round(4 * s), left, top, size, size, on and c.Accent or c.TextDisabled)
+        draw.RoundedBox(round(3 * s), left + edge, top + edge, size - 2 * edge, size - 2 * edge, c.ChatBox.Input)
+        if on then ui.Icon(tick, left + edge, h / 2, size - 2 * edge) end
+        ui.Caption(label, style.Detail, 30 * s, h / 2, c.Text)
         return true
     end
-    if not field.step then
-        row.DoClick = function() change(1) end
-        return
+    btn.DoClick = function() values[key] = 1 - values[key] end
+end
+
+local function sliderRow(card, style, values, field, limits, y)
+    local s, text, key = style.Scale, BW.Config.Text.ChatBox.Settings, field.key
+    local row = vgui.Create("DPanel", card)
+    ui.Place(row, s, 12, y, WIDTH - 24, ROW)
+    local slider = vgui.Create("DSlider", row)
+    --- Derma creates the handle before returning the slider.
+    ---@cast slider BWChatSlider
+    slider:SetPos(round(150 * s), 0)
+    slider:SetSize(round((WIDTH - 250) * s), row:GetTall())
+    slider:SetTrapInside(true)
+    local knob = round(14 * s)
+    slider.Knob:SetSize(knob, knob)
+    local label = ui.Fit(text[key], style.Detail, 144 * s)
+    local range = math.max(1, limits.max - limits.min)
+    local display
+    local function change(value)
+        value = math.Clamp(value, limits.min, limits.max)
+        values[key] = value
+        display = field.unit and string.Interpolate(text[field.unit], { value = value }) or tostring(value)
+        return (value - limits.min) / range
     end
-    change(0)
-    row:SetMouseInputEnabled(false)
-    control(card, style, 216, y + 1, 28, minus, nil, function() change(-1) end)
-    control(card, style, 320, y + 1, 28, plus, nil, function() change(1) end)
-    return function() change(0) end
+    slider.TranslateValues = function(_, x, vertical)
+        return change(limits.min + round(x * range / field.step) * field.step), vertical
+    end
+    -- The wheel can reach individual pixels even when the range is wider than the track.
+    local function wheel(_, delta)
+        slider:SetSlideX(change(values[key] + delta * field.step))
+        return true
+    end
+    row.OnMouseWheeled, slider.OnMouseWheeled, slider.Knob.OnMouseWheeled = wheel, wheel, wheel
+    row.Paint = function(_, w, h)
+        local c = BW.Config.Colors
+        ui.Caption(label, style.Detail, 0, h / 2, c.Text)
+        draw.RoundedBox(round(5 * s), w - round(68 * s), round(3 * s), round(68 * s), h - round(6 * s), c.ChatBox.Input)
+        ui.Caption(display, style.Detail, w - 34 * s, h / 2, c.Text, TEXT_ALIGN_CENTER)
+        return true
+    end
+    slider.Paint = function(bar, w, h)
+        local c = BW.Config.Colors
+        local thickness = round(4 * s)
+        local top, left = round((h - thickness) / 2), round(knob / 2)
+        surface.SetDrawColor(c.TextDisabled)
+        surface.DrawRect(left, top, w - knob, thickness)
+        surface.SetDrawColor(c.Accent)
+        surface.DrawRect(left, top, round((w - knob) * bar:GetSlideX()), thickness)
+        return true
+    end
+    slider.Knob.Paint = function(button, w, h)
+        local c = BW.Config.Colors
+        local active = button:IsHovered() or slider:GetDragging()
+        draw.RoundedBox(round(4 * s), 0, 0, w, h, active and c.Accent or c.Text)
+        return true
+    end
+    local function refresh() slider:SetSlideX(change(values[key])) end
+    refresh()
+    return refresh
 end
 
 --- Places settings beside the chat, or in the center on narrow screens. Client only. Returns nothing.
@@ -77,34 +120,54 @@ function PANEL:Setup(owner, settings, apply)
     local style, text = owner.Style, BW.Config.Text.ChatBox.Settings
     local s = style.Scale
     local card = vgui.Create("DPanel", self)
-    local height = 98 + 34 * #settings.Fields
-    local w, h = math.Round(360 * s), math.Round(height * s)
-    local x = owner:GetX() + owner:GetWide() + math.Round(10 * s)
+    local values, refresh = {}, {}
+    local y = 38
+    for _, field in ipairs(settings.Fields) do
+        values[field.key] = owner.Options[field.key]
+        if field.step then
+            refresh[#refresh + 1] = sliderRow(card, style, values, field, owner.Limits[field.key] or field, y)
+            y = y + ROW
+        end
+    end
+    local divider = round((y + 6) * s)
+    y = y + 13
+    local checks = 0
+    for _, field in ipairs(settings.Fields) do
+        if not field.step then
+            local x = 12 + checks % 2 * (WIDTH - 20) / 2
+            checkbox(card, style, values, field.key, x, y + math.floor(checks / 2) * ROW)
+            checks = checks + 1
+        end
+    end
+    local height = y + math.ceil(checks / 2) * ROW + 56
+    local w, h = round(WIDTH * s), round(height * s)
+    local x = owner:GetX() + owner:GetWide() + round(10 * s)
+    local background = owner.Background
+    -- Keep controls legible over the message history or a nearly transparent chat.
+    if x + w > ScrW() or background.a < 160 then background = BW.Config.Colors.ChatBox.Panel end
     if x + w > ScrW() then x = (ScrW() - w) / 2 end
     card:SetSize(w, h)
-    card:SetPos(math.Round(x), math.Clamp(owner:GetY() + owner:GetTall() - h, 0, ScrH() - h))
+    card:SetPos(round(x), math.Clamp(owner:GetY() + owner:GetTall() - h, 0, ScrH() - h))
     card.Paint = function(_, wide, tall)
         local c = BW.Config.Colors
-        draw.RoundedBox(8 * s, 0, 0, wide, tall, c.Surface)
-        ui.Icon(gear, 16 * s, 22 * s, 16 * s)
-        ui.Caption(text.Title, style.Name, 42 * s, 22 * s, c.Text)
+        draw.RoundedBox(round(8 * s), 0, 0, wide, tall, background)
+        ui.Icon(gear, 12 * s, 18 * s, 16 * s)
+        ui.Caption(text.Title, style.Heading, 36 * s, 18 * s, c.Accent)
+        surface.SetDrawColor(c.ChatBox.Hover)
+        surface.DrawRect(round(12 * s), divider, wide - round(24 * s), math.max(1, round(s)))
         return true
     end
-    local values, refresh = settings:Read(), {}
-    for i, field in ipairs(settings.Fields) do
-        refresh[#refresh + 1] = setting(card, style, settings, values, field, 44 + (i - 1) * 34)
-    end
-    control(card, style, 320, 8, 28, close, nil, function() self:Dismiss() end)
-    control(card, style, 12, height - 40, 100, nil, text.Reset, function()
-        for key, value in pairs(settings:Read(true)) do values[key] = value end
+    control(card, style, WIDTH - 36, 2, 32, nil, function() self:Dismiss() end)
+    control(card, style, 12, height - 44, 100, text.Reset, function()
+        for key in pairs(values) do values[key] = owner.Defaults[key] end
         for _, update in ipairs(refresh) do update() end
     end)
-    control(card, style, 228, height - 40, 120, nil, text.Apply, function()
+    control(card, style, WIDTH - 132, height - 44, 120, text.Apply, function()
         if not IsValid(owner) then return end
-        settings:Save(values)
+        settings:Save(values, owner.Defaults)
         self:Dismiss()
         apply()
-    end)
+    end, true)
     self:MakePopup()
 end
 ---@diagnostic enable: inject-field

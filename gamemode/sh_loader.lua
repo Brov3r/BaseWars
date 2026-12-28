@@ -21,12 +21,13 @@ local active = loader.Modules
 loader.Fonts = loader.Fonts or {}
 loader.fontCache = loader.fontCache or {}
 
---- Reuses identical font faces across UI groups and display scales. Client only.
----@param family string # Platform-specific face name or font filename.
+--- Reuses identical faces across UI groups, display scales and applied chat settings. Client only.
+---@param spec table # Configured font group with a Windows family name and a mounted font file.
 ---@param weight number # Configured stroke weight.
 ---@param size number # Font height in pixels.
 ---@return string name # Registered surface font name for this combination.
-local function registerFont(family, weight, size)
+function loader.RegisterFont(spec, weight, size)
+    local family = system.IsWindows() and spec.Family or spec.File:match("[^/]+$")
     local name = "BW." .. family .. "." .. weight .. "." .. size
     if not loader.fontCache[name] then
         surface.CreateFont(name, {
@@ -48,14 +49,13 @@ local function loadFonts()
                 cache[spec.File] = true
             end
         else
-            local family = system.IsWindows() and spec.Family or spec.File:match("[^/]+$")
             local styles = {}
             for i, scale in ipairs(spec.Scales) do
                 ---@type table<string, string|number> # Numeric scale and registered font names by text role.
                 local style = { Scale = scale }
                 for role, face in pairs(spec.Styles) do
                     local size = math.max(8, math.floor(face.Size * scale + 0.5))
-                    style[role] = registerFont(family, face.Weight, size)
+                    style[role] = loader.RegisterFont(spec, face.Weight, size)
                 end
                 styles[i] = style
             end

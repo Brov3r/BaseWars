@@ -105,14 +105,17 @@ BW.Config = {
             Settings = {
                 Title = "Chat settings",
                 Width = "Chat width",
+                Height = "Chat height",
                 Lines = "Visible lines",
-                Font = "Font size",
-                DisplayTime = "Show messages for",
-                Opacity = "Background opacity",
-                Timestamps = "Show timestamps",
-                Animation = "Animate new messages",
+                FontSize = "Font size",
+                Weight = "Font weight",
+                Spacing = "Line spacing",
+                DisplayTime = "Display time",
+                Opacity = "Chat opacity",
+                Timestamps = "Timestamps",
+                Animation = "Animations",
                 Sound = "Mention sound",
-                Suggestions = "Show suggestions",
+                Suggestions = "Suggestions",
                 Pixels = "{value} px",
                 Seconds = "{value} s",
                 Percent = "{value}%",
@@ -718,11 +721,11 @@ BW.Config = {
                 Body = { Size = 18, Weight = 500 },
                 --- Sender names, role prefixes and faction tags.
                 Name = { Size = 18, Weight = 750 },
-                --- Compact message text for the local font selector.
+                --- Compact message text used by saved chat presets.
                 SmallBody = { Size = 16, Weight = 500 },
                 --- Compact sender and mention labels.
                 SmallName = { Size = 16, Weight = 750 },
-                --- Large message text for the local font selector.
+                --- Large message text used by saved chat presets.
                 LargeBody = { Size = 20, Weight = 500 },
                 --- Large sender and mention labels.
                 LargeName = { Size = 20, Weight = 750 },

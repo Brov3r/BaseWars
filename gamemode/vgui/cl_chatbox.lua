@@ -10,6 +10,8 @@
 ---@field Transport BWChat # Sends the draft using its original chat channel.
 ---@field Matcher BWChatMentions # Current client nickname matcher.
 ---@field Options table # Numeric preferences resolved at layout time.
+---@field Defaults table # Reset values fitted to the current screen before opening the dialog.
+---@field Limits table # Width and height ranges in physical pixels for the settings sliders.
 ---@field Background Color # Private copy of the chat background at the chosen opacity.
 ---@field Suggestions BWChatSuggestions # List of matching players or commands above the input.
 ---@field Dialog? BWChatSettingsDialog # Settings popup while editing archived preferences.
@@ -221,41 +223,62 @@ function PANEL:Setup(history, sent, emojis, links, client)
     self:Hide()
     self.Sent = sent
     self.Transport, self.Matcher = client.transport, client.matcher
-    local cfg, styles = client.settings:Read(), BW.Loader.Fonts.ChatBox
-    self.Options = cfg
-    local panel = BW.Config.Colors.ChatBox.Panel
-    self.Background = Color(panel.r, panel.g, panel.b, round(cfg.Opacity * 255 / 100))
+    local styles = BW.Loader.Fonts.ChatBox
     local target = math.min(ScrW() / 1280, ScrH() / 1080)
     local style = styles[1]
     for i = 2, #styles do
         if math.abs(styles[i].Scale - target) < math.abs(style.Scale - target) then style = styles[i] end
     end
-    style = client.settings:Fonts(cfg.Font, style)
-    self.Style = style
     local s = style.Scale
+    local cfg = client.settings:Read(s)
+    self.Options, self.Defaults = cfg, client.settings:Read(s, true)
+    self.Style = client.settings:Fonts(cfg, style)
+    local panel = BW.Config.Colors.ChatBox.Panel
+    self.Background = Color(panel.r, panel.g, panel.b, round(cfg.Opacity * 255 / 100))
     local margin = round(BW.Config.HUD.Margin * s)
-    local w = math.min(ScrW() - 2 * margin, round(math.max(340, cfg.Width) * s))
     local inset, cell = round(10 * s), round(26 * s)
-    local columns = math.max(1, math.floor((w - 2 * inset) / cell) - 1)
-    local footer = math.max(1, math.ceil(#links / columns)) * cell
     local _, chatTop = chat.GetChatBoxPos()
     local y = round(math.min(chatTop > 0 and chatTop or ScrH(), ScrH() * 0.58))
-    local step = round((style.Size + 6) * s)
     local space = ScrH() - round((BW.Config.HUD.Dimensions.Avatar + 2 * BW.Config.HUD.Margin) * s)
-    local controlsHeight = round(90 * s) + footer
-    -- Let the log grow upward above the vitals, leaving the upper third for the voice HUD.
-    local topLimit = math.min(y, round(ScrH() / 3))
-    local count = math.max(1, math.min(math.floor(cfg.Lines), math.floor((space - topLimit - controlsHeight) / step)))
-    local h = count * step + controlsHeight
+    local function footerSize(width)
+        local columns = math.max(1, math.floor((width - 2 * inset) / cell) - 1)
+        return math.max(1, math.ceil(#links / columns)) * cell, columns
+    end
+    local minWidth = math.min(round(280 * s), ScrW() - 2 * margin)
+    -- Even the narrowest layout must fit the shortcut rows and one full line at maximum size.
+    local minHeight = round(134 * s) + footerSize(minWidth)
+    self.Limits = {
+        Width = { min = minWidth, max = ScrW() - 2 * margin },
+        Height = { min = math.min(minHeight, space - margin), max = space - margin }
+    }
+    local function fit(options)
+        local limits = self.Limits
+        options.Width = math.Clamp(options.Width, limits.Width.min, limits.Width.max)
+        local footer, columns = footerSize(options.Width)
+        local controls = round(90 * s) + footer
+        if not options.Height then
+            -- Preserve the original line-based layout until a pixel height is chosen.
+            local room = space - math.min(y, round(ScrH() / 3)) - controls
+            local rows = math.min(math.floor(options.Lines), math.floor(room / options.LegacyStep))
+            options.Height = controls + rows * options.LegacyStep
+        end
+        options.Height = math.Clamp(options.Height, limits.Height.min, limits.Height.max)
+        return footer, columns, options.Height - controls
+    end
+    fit(self.Defaults)
+    local footer, columns, available = fit(cfg)
+    local w, h = cfg.Width, cfg.Height
+    local step = round((math.max(self.Style.Size, 16) + cfg.Spacing) * s)
+    local count = math.max(1, math.floor(available / step))
     self:SetSize(w, h)
     self:SetPos(margin, math.max(margin, math.min(y, space - h)))
     local log = vgui.Create("BWChatLog", self)
     --- The chat log control is registered before client modules start.
     ---@cast log BWChatLog
     self.Log = log
-    log:SetPos(round(12 * s), round(36 * s))
+    log:SetPos(round(12 * s), round(36 * s) + available - count * step)
     log:SetSize(w - round(24 * s), count * step)
-    log:Configure(history, style, count, step, cfg)
+    log:Configure(history, self.Style, count, step, cfg)
 
     -- One set of rounded edges avoids seams at fractional UI scales.
     local field = { x = inset, y = h - footer - inset - round(36 * s), w = w - 2 * inset,
@@ -333,7 +356,7 @@ function PANEL:OpenChat(teamOnly)
     local text = BW.Config.Text.ChatBox
     self.TeamOnly = teamOnly
     self.Channel = teamOnly and (BW.Config.Factions.Enabled and text.Faction or text.Team) or text.Global
-    surface.SetFont(self.Style.Name)
+    surface.SetFont(self.Style.Heading)
     local space = self:GetWide() - 60 * self.Style.Scale - surface.GetTextSize(self.Channel)
     surface.SetFont(self.Style.Detail)
     self.CopyHint = surface.GetTextSize(text.CopyHint) <= space and text.CopyHint
@@ -395,7 +418,7 @@ function PANEL:Paint(w, h)
         ui.Caption(self.Warning, self.Style.Detail, 36 * s, 18 * s, c.Error)
         return true
     end
-    ui.Caption(self.Channel, self.Style.Name, 36 * s, 18 * s, self.TeamOnly and c.Success or c.Accent)
+    ui.Caption(self.Channel, self.Style.Heading, 36 * s, 18 * s, self.TeamOnly and c.Success or c.Accent)
     if not showLatest then
         local copied = self.Log.CopiedUntil and self.Log.CopiedUntil > RealTime()
         local hint = (copied and t.Copied) or self.Counter or self.CopyHint
