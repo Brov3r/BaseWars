@@ -168,8 +168,10 @@ BW.Config = {
         --- Faction commands, private invitations, membership events and local visibility settings.
         Factions = {
             Citizen = "Citizen", -- Reserved label for players without a faction. It grants no membership.
-            Usage = "Use /faction list, create \"Name\" [tag], join <id>, info or leave. See /faction help for all actions.",
-            Help = "Faction commands  |  /faction or bw_faction\nlist, info [id], create \"Name\" [tag], join <id>, leave\ninvite, kick, promote, demote, transfer <user ID or exact name>\nrename \"Name\", tag <tag or ->, open, disband\ncolor #RRGGBB, color R G B (0-255) or color <palette name>\ndamage players|objects on|off\nConsole only  |  bw_faction create \"Name\" <tag or -> <password>, bw_faction join <id> <password>, bw_faction password <password>\nToggle ally outlines with /factionhalo.",
+            Usage =
+            "Use /faction list, create \"Name\" [tag], join <id>, info or leave. See /faction help for all actions.",
+            Help =
+            "Faction commands  |  /faction or bw_faction\nlist, info [id], create \"Name\" [tag], join <id>, leave\ninvite, kick, promote, demote, transfer <user ID or exact name>\nrename \"Name\", tag <tag or ->, open, disband\ncolor #RRGGBB, color R G B (0-255) or color <palette name>\ndamage players|objects on|off\nConsole only  |  bw_faction create \"Name\" <tag or -> <password>, bw_faction join <id> <password>, bw_faction password <password>\nToggle ally outlines with /factionhalo.",
             Console = "See your console for details.",
             ConsoleOnly = "Enter faction passwords in the console with bw_faction.",
             Unavailable = "Factions are currently unavailable.",
@@ -182,7 +184,8 @@ BW.Config = {
             InvalidName = "Choose a unique faction name of {min} to {max} characters.",
             InvalidTag = "Choose a unique tag of {min} to {max} characters without spaces, or use - to clear it.",
             InvalidPassword = "Use a password of {min} to {max} bytes.",
-            Locked = "An invitation or the correct password is required. Use bw_faction join {id} <password> in the console.",
+            Locked =
+            "An invitation or the correct password is required. Use bw_faction join {id} <password> in the console.",
             Full = "This faction has no free slots.",
             Cooldown = "Wait {seconds}s before joining or creating a faction.",
             InvalidPlayer = "Use the player's user ID or unique full nickname.",
@@ -343,9 +346,9 @@ BW.Config = {
         --- Use first = { "sh_base.lua", "cl_theme.lua" } to run selected files in order.
         --- Folders with modules = true load last and start modules in dependency order.
         Folders = {
-            { path = "vgui", first = { "cl_menu.lua" } }, -- Load shared page controls before their consumers.
+            { path = "vgui",     first = { "cl_menu.lua" } }, -- Load shared page controls before their consumers.
             { path = "commands", owner = "commands" },
-            { path = "modules", modules = true }
+            { path = "modules",  modules = true }
         }
     },
 
@@ -502,33 +505,36 @@ BW.Config = {
 
     --- Limit voice chat by distance across all factions. Disabling proximity also hides the listener list.
     VoiceChat = {
-        Enabled = true, -- Set to false to leave voice rules to GMod or addons.
-        MaxDist = 500, -- Inclusive radius in Source units. Zero or less silences everyone.
-        Spatial = true, -- Use directional 3D audio with distance attenuation inside the radius.
+        Enabled = true,       -- Set to false to leave voice rules to GMod or addons.
+        MaxDist = 500,        -- Inclusive radius in Source units. Zero or less silences everyone.
+        Spatial = true,       -- Use directional 3D audio with distance attenuation inside the radius.
         MaxListenerNames = 5, -- Nearest players including bots shown before +N. Zero hides the list without affecting voice.
-        CustomCards = true, -- Replace the stock speaker cards independently of proximity while the HUD is enabled.
-        MaxSpeakerCards = 5 -- Most recent speakers shown on the right before +N. Minimum one card.
+        CustomCards = true,   -- Replace the stock speaker cards independently of proximity while the HUD is enabled.
+        MaxSpeakerCards = 5   -- Most recent speakers shown on the right before +N. Minimum one card.
     },
 
     --- Map-local groups with free creation. Reserved seats count toward MaxMembers.
     Factions = {
         Enabled = true,
-        Message = "bw_Factions", -- Public roster updates from the server only.
-        ActionMessage = "bw_FactionAction", -- F4 actions and private results, separate from public roster updates.
-        VitalsMessage = "bw_FactionVitals", -- Server-only updates to other members of the same faction.
-        CitizenTeam = 1000, -- Native team for unaffiliated players, separate from GMod's special teams.
-        MaxMembers = 5, -- Includes the leader. Valid range is 1 to 255.
-        InviteLifetime = 60, -- Seconds before a private invitation expires.
-        DisconnectGracePeriod = 120, -- Seconds to reclaim a seat while someone is still online.
-        RejoinCooldown = 30, -- Seconds before joining or creating after leaving, being kicked or disbanding as leader.
-        MinNameLength = 3, MaxNameLength = 24, -- UTF-8 characters.
-        MinTagLength = 2, MaxTagLength = 5, -- Optional UTF-8 tag, without brackets.
-        MinPasswordBytes = 1, MaxPasswordBytes = 64,
-        DefaultColor = "Gray50", -- Citizen only. Use a palette key or #RRGGBB. An unspecified faction color is chosen at random.
-        HighlightByDefault = false, -- Initial personal preference before the user changes it.
-        AllyNametags = true, -- Show ally labels by default when NameTag is enabled.
-        HighlightThroughWalls = true, -- Initial outline visibility through walls when highlighting is on.
-        AlliesOnHUD = true, -- Initial personal HUD preference. Independent of ally outlines.
+        Message = "bw_Factions",               -- Public roster updates from the server only.
+        ActionMessage = "bw_FactionAction",    -- F4 actions and private results, separate from public roster updates.
+        VitalsMessage = "bw_FactionVitals",    -- Server-only updates to other members of the same faction.
+        CitizenTeam = 1000,                    -- Native team for unaffiliated players, separate from GMod's special teams.
+        MaxMembers = 5,                        -- Includes the leader. Valid range is 1 to 255.
+        InviteLifetime = 60,                   -- Seconds before a private invitation expires.
+        DisconnectGracePeriod = 120,           -- Seconds to reclaim a seat while someone is still online.
+        RejoinCooldown = 30,                   -- Seconds before joining or creating after leaving, being kicked or disbanding as leader.
+        MinNameLength = 3,
+        MaxNameLength = 24,                    -- UTF-8 characters.
+        MinTagLength = 2,
+        MaxTagLength = 5,                      -- Optional UTF-8 tag, without brackets.
+        MinPasswordBytes = 1,
+        MaxPasswordBytes = 64,
+        DefaultColor = "Gray50",               -- Citizen only. Use a palette key or #RRGGBB. An unspecified faction color is chosen at random.
+        HighlightByDefault = false,            -- Initial personal preference before the user changes it.
+        AllyNametags = true,                   -- Show ally labels by default when NameTag is enabled.
+        HighlightThroughWalls = true,          -- Initial outline visibility through walls when highlighting is on.
+        AlliesOnHUD = true,                    -- Initial personal HUD preference. Independent of ally outlines.
 
         --- The leader can change either rule independently for this faction.
         FriendlyFire = { Players = false, Objects = false },
@@ -855,11 +861,11 @@ BW.Config = {
 
     --- Replaces the stock target ID with overhead labels independently of HUD.Enabled.
     NameTag = {
-        Enabled = true,  -- Set to false to leave target identification to GMod or another addon.
-        MaxDist = 500,   -- Maximum viewing distance in Source units.
-        FadeDist = 150,  -- Fade across the last part of MaxDist. Zero gives a hard cutoff.
-        FadeSpeed = 10,  -- Higher values follow distance changes faster. Zero disables smoothing.
-        Scale = 0.15     -- Source units per pixel on the 3D2D canvas.
+        Enabled = true, -- Set to false to leave target identification to GMod or another addon.
+        MaxDist = 500,  -- Maximum viewing distance in Source units.
+        FadeDist = 150, -- Fade across the last part of MaxDist. Zero gives a hard cutoff.
+        FadeSpeed = 10, -- Higher values follow distance changes faster. Zero disables smoothing.
+        Scale = 0.15    -- Source units per pixel on the 3D2D canvas.
     },
 
     --- Shoulder camera settings. Distances and offsets are in Source units.
@@ -1170,7 +1176,7 @@ BW.Config = {
         TextMuted = Color(158, 173, 194),
         TextDisabled = Color(115, 132, 156),
         Accent = Color(104, 210, 255),
-        AllyRow = Color(22, 29, 42, 210), -- Keep teammate names readable against bright maps.
+        AllyRow = Color(22, 29, 42, 210),    -- Keep teammate names readable against bright maps.
         VoicePanel = Color(12, 17, 26, 228), -- Background for speaker cards on the right.
 
         -- Status colors for in-game notifications and other UI feedback.
