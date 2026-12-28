@@ -55,6 +55,17 @@ BW.Config = {
             "<#68D2FF>[BaseWars]: <#EBC066>Use <#68D2FF>/faction help<#EBC066> to list faction commands in your console."
         },
 
+        --- Use the same <#RRGGBB> tags as adverts. Event fields are inserted literally after color parsing.
+        --- Both messages accept {name} and {steamid}. Only Leave receives {reason}.
+        PlayerConnections = {
+            Join = "<#68D2FF>[BaseWars]: <#EBC066>{name} <#FFFFFF>({steamid}) <#EBC066>connected to the server.",
+            Leave = "<#68D2FF>[BaseWars]: <#EBC066>{name} <#FFFFFF>({steamid}) <#EBC066>left the server. <#68D2FF>Reason: <#FFFFFF>{reason}",
+            UnknownPlayer = "Unknown player",
+            UnknownID = "Unknown SteamID",
+            UnknownReason = "No reason given",
+            BotID = "BOT"
+        },
+
         --- Channel names, message labels and controls in the client chat box.
         ChatBox = {
             Global = "Global",
@@ -368,6 +379,12 @@ BW.Config = {
     Adverts = {
         Enabled = true,
         Interval = 180 -- Game seconds between messages. Players joining mid-interval wait for the next one.
+    },
+
+    --- Replace native join/leave lines independently of scheduled adverts and the custom chat window.
+    PlayerConnections = {
+        Enabled = true,  -- Disable to restore the game's own messages.
+        ShowBots = true -- Hide both announcements for bots when false.
     },
 
     --- Short messages use native chat. Longer messages go through the same server command and visibility hooks.

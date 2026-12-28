@@ -5,28 +5,9 @@ local MODULE = MODULE
 
 MODULE.Name = "Chat Adverts"
 MODULE.Author = "Brov3r"
+MODULE.Dependencies = { "chatformat" }
 
-local timerID
-
--- Only configured adverts accept color tags. Keep malformed tags as ordinary text.
-local function parse(text)
-    if type(text) ~= "string" then return end
-    local parts, cursor, color = {}, 1, BW.Config.Palette.White
-    local visible = false
-    while true do
-        local first, last, r, g, b = text:find("<#(%x%x)(%x%x)(%x%x)>", cursor)
-        local span = text:sub(cursor, first and first - 1 or -1)
-        if span ~= "" then
-            parts[#parts + 1] = color
-            parts[#parts + 1] = span
-            if span:find("%S") then visible = true end
-        end
-        if not last then break end
-        color = Color(tonumber(r, 16), tonumber(g, 16), tonumber(b, 16))
-        cursor = last + 1
-    end
-    if visible then return parts end
-end
+local timerID, formatter
 
 local function configure(mod)
     local settings = BW.Config.Adverts
@@ -37,7 +18,7 @@ local function configure(mod)
             BW.Log.error("[Adverts]", "Interval must be a positive number of seconds")
         else
             for _, text in ipairs(BW.Config.Text.Adverts) do
-                local parts = parse(text)
+                local parts = formatter:Parse(text)
                 if parts then messages[#messages + 1] = parts end
             end
         end
@@ -69,6 +50,7 @@ end
 
 --- Starts the client schedule once the game clock is synchronized. Returns nothing.
 function MODULE:Init()
+    formatter = BW.Loader.Modules.chatformat
     self:Hook("InitPostEntity", configure)
     self:Hook("OnReloaded", function(mod)
         if IsValid(LocalPlayer()) then configure(mod) end

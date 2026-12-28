@@ -199,7 +199,7 @@ local function forward(...)
 end
 
 -- System messages keep the sender label, if any, supplied by their caller.
-local function addText(...)
+local function systemMessage(literal, ...)
     local panel = activePanel()
     if not panel then return forward(...) end
     local message = { time = RealTime(), icon = serverIcon, parts = {} }
@@ -214,13 +214,24 @@ local function addText(...)
             plain[#plain + 1] = name
         else
             local text = clean(value)
-            body(message, text, color)
+            if literal then textPart(message, text, color) else body(message, text, color) end
             plain[#plain + 1] = text
         end
     end
     message.plain = table.concat(plain)
     if message.plain ~= "" then publish(panel, message) end
     forward(...)
+end
+
+local function addText(...)
+    systemMessage(false, ...)
+end
+
+--- Prints a precolored event without turning player-supplied values into links or mentions. Client only. Returns nothing.
+---@param parts table # Alternating colors and literal strings for chat and console.
+function MODULE:PrintNotice(parts)
+    if not activePanel() then return chat.AddText(unpack(parts)) end
+    systemMessage(true, unpack(parts))
 end
 
 local function rebuild()
@@ -339,8 +350,13 @@ function MODULE:Init()
         local panel = activePanel()
         if panel and panel:IsVisible() then return mentions:Complete(text) end
     end)
-    self:Hook("ChatText", function(_, _, _, text)
-        if forwarding or not activePanel() then return end
+    self:Hook("ChatText", function(_, _, _, text, kind)
+        if forwarding then return end
+        -- Use one ChatText handler so hook order cannot let the native line reach the log first.
+        if kind == "joinleave" and BW.Loader.Modules.playerconnections and BW.Config.PlayerConnections.Enabled then
+            return true
+        end
+        if not activePanel() then return end
         addText(text)
         -- The base handler would print a second, uncolored line with Msg.
         return true
