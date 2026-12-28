@@ -308,6 +308,14 @@ BW.Config = {
         Interval = 180 -- Game seconds between messages. Players joining mid-interval wait for the next one.
     },
 
+    --- Short messages use native chat. Longer messages go through the same server command and visibility hooks.
+    ChatBox = {
+        Enabled = true,                   -- Disable to leave input and display to GMod or another chat addon.
+        Message = "bw_Chat",              -- One long message per request and per filtered delivery.
+        MaxLength = 500,                  -- UTF-8 characters per line of input, including emoji shortcodes (1 to 2048).
+        LongMessageInterval = 1,          -- Minimum seconds between long messages from one player.
+    },
+
     --- Set Enabled to false to leave Tab to another scoreboard or the stock gamemode.
     Scoreboard = {
         Enabled = true
