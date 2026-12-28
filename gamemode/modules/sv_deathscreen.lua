@@ -172,7 +172,10 @@ end
 
 --- Collects confirmed hits and retains sandbox's manual respawn controls. Server only. Returns nothing.
 function MODULE:Init()
-    manager = BW.Loader.Modules.factionmanager
+    local factions = BW.Loader.Modules.factionmanager
+    --- The loader starts the ownership provider before the death report module.
+    ---@cast factions BWFactionManager
+    manager = factions
     util.AddNetworkString(BW.Config.DeathScreen.Message)
     self.State.fights = self.State.fights or {}
     self.State.pending = self.State.pending or {}

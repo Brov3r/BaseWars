@@ -31,12 +31,13 @@ local function available(ply)
 end
 
 local function close()
-    if IsValid(window) then window:Remove() end
+    if window and IsValid(window) then window:Remove() end
     window, ignored[1], ignored[2] = nil, nil, nil
 end
 
 -- Run the same arc backwards. A short tap only retraces the part already travelled.
 local function resume()
+    if not window or not IsValid(window) then return end
     local now = RealTime()
     local elapsed = math.min(now - orbit.time, BW.Config.EscapeMenu.TurnTime)
     if elapsed <= 0 or not orbit.frame then return close() end
@@ -87,7 +88,7 @@ local function escape()
         if window then close() end
         return
     end
-    if IsValid(window) then
+    if window and IsValid(window) then
         if window.ReturnAt then
             -- Reopening during the return keeps the current position and the chosen side.
             local now = RealTime()
@@ -119,7 +120,7 @@ local function escape()
 end
 
 local function calcView(_, ply, pivot, angles, fov, znear, zfar)
-    if not IsValid(window) or ply ~= LocalPlayer() or not available(ply) then return end
+    if not window or not IsValid(window) or ply ~= LocalPlayer() or not available(ply) then return end
     local frame = FrameNumber()
     if orbit.frame == frame then return view end
     orbit.frame = frame
@@ -160,7 +161,7 @@ function MODULE:Init()
         if name == "CHudCrosshair" and IsValid(window) then return false end
     end)
     self:Hook("DrawOverlay", function()
-        if not IsValid(window) or gui.IsGameUIVisible() then return end
+        if not window or not IsValid(window) or gui.IsGameUIVisible() then return end
         if not available(LocalPlayer()) then return close() end
         window:DrawMenu()
     end)
@@ -170,7 +171,7 @@ function MODULE:Init()
         if window.ReturnAt and RealTime() >= window.ReturnAt then close() end
     end)
     self:Hook("OnScreenSizeChanged", function()
-        if IsValid(window) then window:FitScreen() end
+        if window and IsValid(window) then window:FitScreen() end
     end)
 end
 

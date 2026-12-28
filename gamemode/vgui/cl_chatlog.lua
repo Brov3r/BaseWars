@@ -164,6 +164,8 @@ function PANEL:Configure(history, style, count, step, options)
         -- Inter has proportional digits. Reserve one column for the widest clock at this scale.
         local text = BW.Config.Text.ChatBox
         local sample = os.date(text.TimeFormat)
+        --- Chat uses a formatted clock string. Only the special *t format returns a date table.
+        ---@cast sample string
         surface.SetFont(style.Detail)
         for digit = 0, 9 do
             local probe = sample:gsub("%d", tostring(digit))

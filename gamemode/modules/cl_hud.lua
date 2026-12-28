@@ -285,7 +285,7 @@ local function visiblePlayer(hud)
     if not BW.Config.HUD.Enabled then return end
     local menu = BW.Loader.Modules.escapemenu
     --- The optional menu temporarily hides both personal and ally status.
-    ---@cast menu BWEscapeMenu?
+    ---@cast menu BWEscapeMenu, +nil
     if menu and menu:IsOpen() then return end
     local ply = LocalPlayer()
     --- The playerdata dependency installs readers for private fields on the player metatable.

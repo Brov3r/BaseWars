@@ -15,8 +15,8 @@ local directory = engine.ActiveGamemode() .. "/gamemode/"
 ---@field generation integer # Last activation number assigned to a module in this realm.
 ---@field base table # Shared methods retained by existing module instances across refreshes.
 ---@field started? boolean # True after the initial scan has finished. Unset before startup.
-BW.Loader = BW.Loader or { Files = {}, Modules = {}, order = {}, generation = 0, base = {} }
-local loader = BW.Loader
+local loader = BW.Loader or { Files = {}, Modules = {}, order = {}, generation = 0, base = {} }
+BW.Loader = loader
 local active = loader.Modules
 loader.Fonts = loader.Fonts or {}
 loader.fontCache = loader.fontCache or {}

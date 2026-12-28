@@ -19,7 +19,7 @@ if SERVER then
     function ENT:Initialize()
         local mdl = self:GetModel()
     
-        if not util.IsValidModel(mdl) then
+        if not mdl or not util.IsValidModel(mdl) then
             self:SetModel("models/props_junk/wood_crate001a.mdl")
         end
         
@@ -45,6 +45,8 @@ if SERVER then
 
         local isSpecial = false
         if IsValid(attacker) and attacker:IsPlayer() then
+            --- Only a player attacker can qualify for the active weapon exception.
+            ---@cast attacker Player
             local wep = attacker:GetActiveWeapon()
             if IsValid(wep) and wep:GetClass() == self.AllowedWeapon then
                 isSpecial = true

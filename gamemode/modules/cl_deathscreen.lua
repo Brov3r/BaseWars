@@ -26,14 +26,17 @@ local tint = {
 }
 
 local function release()
-    if IsValid(card) then card:Remove() end
+    if card and IsValid(card) then card:Remove() end
     card, ignored[1], ignored[2], outlined[1] = nil, nil, nil, nil
 end
 
 local function bind(data)
     release()
-    card = vgui.Create("BWDeathCard")
-    card:Bind(data)
+    local panel = vgui.Create("BWDeathCard")
+    --- The loader registers the combat summary panel before this module starts.
+    ---@cast panel BWDeathCard
+    card = panel
+    panel:Bind(data)
 end
 
 local function readTotals()
@@ -190,7 +193,7 @@ end
 local function paint(mod)
     if not mod.State.report then return end
     local data = current(mod, LocalPlayer())
-    if not data or not IsValid(card) or not drawHUD:GetBool() then return end
+    if not data or not card or not IsValid(card) or not drawHUD:GetBool() then return end
     local style = hud.style or BW.Loader.Fonts.HUD[1]
     if card.Style ~= style or card.ScreenWidth ~= ScrW() then
         card.ScreenWidth = ScrW()
@@ -205,7 +208,10 @@ end
 
 --- Restores the current report after refresh and binds the private server message. Client only. Returns nothing.
 function MODULE:Init()
-    hud, feed = BW.Loader.Modules.hud, BW.Loader.Modules.killfeed
+    local killfeed = BW.Loader.Modules.killfeed
+    --- The required kill feed module supplies the localized cause names.
+    ---@cast killfeed BWKillFeed
+    hud, feed = BW.Loader.Modules.hud, killfeed
     channel = BW.Config.DeathScreen.Message
     net.Receive(channel, receive)
     if self.State.report then bind(self.State.report) end

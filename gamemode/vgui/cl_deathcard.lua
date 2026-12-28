@@ -1,6 +1,7 @@
 ---@class BWDeathCard : DPanel # Private combat summary and manual respawn prompt at the bottom of the HUD.
 ---@field Avatar BWRoundAvatar # Steam portrait shown only for player kills.
 ---@field Style table # Shared HUD font names and current scale.
+---@field ScreenWidth? number # Screen width in pixels used for the last layout, absent before the first paint.
 local PANEL = {}
 local round = math.Round
 local heart = Material("icon16/heart.png", "smooth")
@@ -11,7 +12,10 @@ function PANEL:Init()
     self:SetMouseInputEnabled(false)
     self:SetKeyboardInputEnabled(false)
     self:SetPaintedManually(true)
-    self.Avatar = vgui.Create("BWRoundAvatar", self)
+    local avatar = vgui.Create("BWRoundAvatar", self)
+    --- The round avatar panel provides the player portrait used on PvP cards.
+    ---@cast avatar BWRoundAvatar
+    self.Avatar = avatar
     self.Countdown = {}
 end
 

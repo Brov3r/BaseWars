@@ -599,7 +599,11 @@ function MODULE:GetObjectOwner(ent)
     local key = owners and owners[ent]
     if key then
         local ply = player.GetBySteamID64(key)
-        if isPlayer(ply) then return ply end
+        if isPlayer(ply) then
+            --- The player check excludes the false result for an offline owner.
+            ---@cast ply Player
+            return ply
+        end
     end
 end
 

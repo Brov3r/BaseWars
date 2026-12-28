@@ -30,7 +30,7 @@ local function canUse(ply)
     if not BW.Config.ThirdPerson.Enabled or not IsValid(ply) or ply ~= LocalPlayer() then return false end
     local menu = BW.Loader.Modules.escapemenu
     --- The temporary orbit takes priority without changing the saved perspective.
-    ---@cast menu BWEscapeMenu?
+    ---@cast menu BWEscapeMenu, +nil
     if menu and menu:IsOpen() then return false end
     if not ply:Alive() or ply:InVehicle() or ply:GetObserverMode() ~= OBS_MODE_NONE then return false end
     if ply:GetViewEntity() ~= ply or ply:IsDrivingEntity() or ply:IsPlayingTaunt() then return false end
