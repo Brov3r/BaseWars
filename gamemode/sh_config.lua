@@ -295,6 +295,13 @@ BW.Config = {
         Enabled = true
     },
 
+    --- Limit voice chat by distance across all factions.
+    VoiceChat = {
+        Enabled = true, -- Set to false to leave voice rules to GMod or addons.
+        MaxDist = 500, -- Inclusive radius in Source units. Zero or less silences everyone.
+        Spatial = true -- Use directional 3D audio with distance attenuation inside the radius.
+    },
+
     --- Map-local groups with free creation. Reserved seats count toward MaxMembers.
     Factions = {
         Enabled = true,
