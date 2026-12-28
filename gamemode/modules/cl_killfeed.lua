@@ -14,18 +14,6 @@ local hud, cards, style, screenWidth
 local margin, padding, gap, height, stride, maxWidth
 local visible, scroll
 
--- Death notices identify the projectile instead of the weapon that fired it.
-local projectiles = {
-    crossbow_bolt = "weapon_crossbow",
-    rpg_missile = "weapon_rpg",
-    rpg_rocket = "weapon_rpg",
-    npc_grenade_frag = "weapon_frag",
-    prop_combine_ball = "weapon_ar2",
-    grenade_ar2 = "weapon_smg1",
-    npc_satchel = "weapon_slam",
-    npc_tripmine = "weapon_slam"
-}
-
 local function duration()
     -- Base registers this convar in its client script, which can load after our module.
     if not noticeTime then
@@ -49,6 +37,11 @@ local function displayName(value)
     if translated ~= key then return clean(translated) or key end
 
     local definition = weapons.GetStored(key) or list.GetEntry("NPC", key) or list.GetEntry("SpawnableEntities", key)
+    if not definition then
+        -- Purchased equipment may be registered without a spawn menu entry.
+        local stored = scripted_ents.GetStored(key)
+        definition = stored and stored.t
+    end
     local name = definition and clean(definition.PrintName or definition.Name)
     if name and name ~= key and name ~= "<MISSING SWEP PRINT NAME>" then
         if name:sub(1, 1) == "#" then return clean(language.GetPhrase(name)) or key end
@@ -146,7 +139,21 @@ local function update(now, lifetime)
     visible = count
 end
 
-local function add(_, attacker, attackerTeam, inflictor, victim, victimTeam)
+--- Resolves the same localized cause for the public feed and the victim's card. Client only.
+---@param class string? # Weapon, projectile or entity class. A missing class means environmental damage.
+---@param labels? table # Plain HUD labels for non-weapon deaths. Omit for translated kill feed labels.
+---@return string label # Localized cause, falling back to a readable class name for unknown weapons.
+function MODULE:CauseName(class, labels)
+    local text = BW.Config.Text.KillFeed
+    if class == "suicide" then return labels and labels.Suicide or language.GetPhrase(text.Suicide) end
+    if not class or class == "worldspawn" or class == "trigger_hurt" then
+        return labels and labels.Environment or language.GetPhrase(text.Environment)
+    end
+    if class == "" then return labels and labels.Unknown or language.GetPhrase(text.Unknown) end
+    return displayName(BW.Config.DeathScreen.ProjectileWeapons[class] or class)
+end
+
+local function add(mod, attacker, attackerTeam, inflictor, victim, victimTeam)
     local config = BW.Config.HUD
     if not config.Enabled or not config.KillFeed.Enabled then return end
     local now, lifetime = RealTime(), duration()
@@ -158,14 +165,10 @@ local function add(_, attacker, attackerTeam, inflictor, victim, victimTeam)
     local target, died = participant(victim, victimTeam, ply)
     local source, killed = participant(attacker, attackerTeam, ply)
     local class = clean(inflictor)
-    local cause
+    local cause = mod:CauseName(class)
     if class == "suicide" then
         source, killed = nil, false
-        cause = language.GetPhrase(text.Suicide)
-    elseif not class or class == "worldspawn" or class == "trigger_hurt" then
-        cause = language.GetPhrase(text.Environment)
-    else
-        cause = displayName(projectiles[class] or class)
+    elseif class and class ~= "worldspawn" and class ~= "trigger_hurt" then
         -- Melee NPCs and physics props often appear as both attacker and inflictor.
         if source == cause and attackerTeam and attackerTeam < 0 then source = nil end
     end

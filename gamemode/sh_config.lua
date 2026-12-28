@@ -26,6 +26,19 @@ BW.Config = {
             Unknown = "#basewars.killfeed.unknown"
         },
 
+        --- Death card headings, combat totals and manual respawn prompts. The game names NPCs and weapons.
+        DeathScreen = {
+            KilledBy = "Killed by",
+            Died = "You died",
+            Suicide = "Suicide",
+            Environment = "Environment",
+            Unknown = "Unknown",
+            Dealt = "Damage dealt {damage}   ·   Hits {hits}",
+            Received = "Damage taken {damage}   ·   Hits {hits}",
+            Waiting = "Respawn available in {seconds}s",
+            Ready = "Press attack or jump to respawn"
+        },
+
         --- Card headings by BW.NotifyType and the suffix for text that does not fit.
         Notify = {
             Info = "Info",
@@ -820,6 +833,24 @@ BW.Config = {
                 --- Leaves room for several lines of body text.
                 Body = { Size = 18, Weight = 300 }
             }
+        }
+    },
+
+    --- The server sets the earliest manual respawn time and sends one private report per normal death.
+    DeathScreen = {
+        Message = "bw_DeathScreen",
+        RespawnDelay = 8, -- Seconds before attack or jump can respawn the player. Zero allows immediate input.
+
+        --- Keep weapon projectiles on the shooter's card and resolve their weapon names in both death displays.
+        ProjectileWeapons = {
+            crossbow_bolt = "weapon_crossbow",
+            rpg_missile = "weapon_rpg",
+            rpg_rocket = "weapon_rpg",
+            npc_grenade_frag = "weapon_frag",
+            prop_combine_ball = "weapon_ar2",
+            grenade_ar2 = "weapon_smg1",
+            npc_satchel = "weapon_slam",
+            npc_tripmine = "weapon_slam"
         }
     },
 

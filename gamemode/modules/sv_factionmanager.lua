@@ -589,6 +589,20 @@ local function ownerOf(ent)
     if isPlayer(creator) then return creator end
 end
 
+--- Finds the online owner of a spawned object without crediting its last physics attacker. Server only.
+---@param ent Entity # Object whose current ownership takes precedence over its spawn record.
+---@return Player? owner # Current player owner, or nil when the object or its owner is unavailable.
+function MODULE:GetObjectOwner(ent)
+    if not IsValid(ent) or ent:IsWorld() or ent:IsPlayer() then return end
+    local owner = ownerOf(ent)
+    if owner then return owner end
+    local key = owners and owners[ent]
+    if key then
+        local ply = player.GetBySteamID64(key)
+        if isPlayer(ply) then return ply end
+    end
+end
+
 local function responsible(ent)
     if not IsValid(ent) or ent:IsWorld() then return end
     if ent:IsPlayer() then return ent end
