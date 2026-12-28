@@ -726,6 +726,9 @@ local function detach(_, ply)
     waiting[ply], snapshots[ply] = nil, nil
     local profile = sessions[ply]
     if not profile then return end
+    -- Server hook BW.ProfileDetaching(ply, id): finish pending changes before disconnect saves
+    -- the loaded profile. Handlers receive the departing player and profile key and return nothing.
+    hook.Run("BW.ProfileDetaching", ply, profile.id)
     recordVisit(profile, os.time(), false)
     profile.ply, sessions[ply], outgoing[profile] = nil, nil, nil
     if MODULE:Save(profile.id) then profiles[profile.id] = nil end
