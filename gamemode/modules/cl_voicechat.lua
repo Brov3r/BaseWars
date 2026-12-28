@@ -53,6 +53,10 @@ local function refreshListeners(mod)
     local style = hud.style or BW.Loader.Fonts.HUD[1]
     local s, settings = style.Scale, BW.Config.VoiceChat
     local _, chatTop = chat.GetChatBoxPos()
+    local chatBox = BW.Loader.Modules.chatbox
+    --- The custom log can extend above GMod's native chat position.
+    ---@cast chatBox BWChatModule
+    if chatBox and chatBox.top then chatTop = chatBox.top end
     left, width, rowHeight = round(BW.Config.HUD.Margin * s), round(268 * s), round(22 * s)
     bottom = math.min(chatTop > 0 and chatTop or ScrH(), ScrH() * 0.58) - left
     local room = math.floor((bottom - left - 12 * s) / rowHeight) - 1
