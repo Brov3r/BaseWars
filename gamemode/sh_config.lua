@@ -68,6 +68,22 @@ BW.Config = {
             Close = "Close"
         },
 
+        --- Actions and labels on the in-world Escape menu.
+        EscapeMenu = {
+            Heading = "{server}", -- Use the server name, custom text or both.
+            Resume = "Resume",
+            Shortcut = "ESC",
+            Settings = "Settings",
+            Exit = "Exit",
+
+            --- Captions for the shortcuts configured in EscapeMenu.Links.
+            Links = {
+                Website = "Website",
+                Discord = "Discord",
+                Donate = "Donate"
+            }
+        },
+
         --- One random chat advert per interval. Leave the list empty to pause adverts.
         --- Each line starts in white with no automatic prefix. Use <#RRGGBB> to change color and <#FFFFFF> to restore white.
         Adverts = {
@@ -401,6 +417,24 @@ BW.Config = {
         ClickSound = "garrysmod/ui_click.wav",
         SuccessSound = "buttons/button9.wav",
         ErrorSound = "buttons/button10.wav"
+    },
+
+    --- Replace the pause menu during normal play. Shift+Escape still opens the native menu.
+    EscapeMenu = {
+        Enabled = true,   -- Set to false to restore Garry's Mod's Escape menu.
+        TurnTime = 0.55,  -- Seconds per full camera swing, both on opening and on return. Zero is instant.
+        Distance = 116,   -- Preferred distance in Source units before collision checks.
+
+        --- Independent shortcuts below the main actions. Label refers to Text.EscapeMenu.Links.
+        --- Set URL to an http(s) address, leave it empty to dim the button or set Enabled to false to hide it.
+        Links = {
+            --- Server website.
+            { Enabled = true, Label = "Website", Icon = "icon16/world_link.png", URL = "" },
+            --- Community invitation.
+            { Enabled = true, Label = "Discord", Icon = "icon16/comments.png", URL = "" },
+            --- Support page.
+            { Enabled = true, Label = "Donate", Icon = "icon16/coins.png", URL = "" }
+        }
     },
 
     --- Schedule public chat adverts from Text.Adverts on the shared game clock.
@@ -1222,6 +1256,14 @@ BW.Config = {
         WeaponSelector = {
             Panel = Color(14, 18, 24, 218),
             Highlight = Color(255, 255, 255, 14)
+        },
+
+        --- Keep the world visible through the menu and highlight the targeted action in HUD blue.
+        EscapeMenu = {
+            Backdrop = Color(6, 11, 18, 48),
+            Header = Color(12, 17, 26, 236),
+            Row = Color(17, 23, 33, 210),
+            Hover = Color(30, 60, 81, 234)
         },
 
         --- Contrast the cause of death against the card. Personal events use Accent and Error.
