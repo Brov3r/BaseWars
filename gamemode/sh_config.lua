@@ -3,6 +3,12 @@ BW.Config = {
     --- When disabled, the loader relies on GMod's Auto Refresh events.
     Debug = true,
 
+    --- Writes successful player actions to the server console through BW.Log, independently of database history.
+    ServerLogs = {
+        ShopPurchases = true, -- Include the catalog ID and the exact price after payment.
+        PropSpawns = false    -- Include the model and position of each Sandbox prop, including duplicates.
+    },
+
     --- Player-facing text. Translate the values and preserve the named placeholders.
     --- Console diagnostics, audit reasons and internal identifiers stay in code.
     Text = {
