@@ -20,9 +20,17 @@ local function credit(self, ply, now, id)
     local ok, err = database:AddPlayerData(target, "PlayTime", now - since)
     if not ok then
         BW.Log.error("[Play Time]", target, err)
-        return
+        return false
     end
     self.State[ply] = now
+end
+
+--- Includes the uncredited part of this session before measuring a referral interval. Server only.
+---@param ply Player # Connected player whose profile supplies the start or end of the interval.
+---@return integer? seconds # Total credited online seconds, or nil if the profile could not be updated.
+function MODULE:Checkpoint(ply)
+    if not IsValid(ply) or credit(self, ply, os.time()) == false then return nil end
+    return (database:GetPlayerData(ply, "PlayTime"))
 end
 
 local function checkpoint(self)

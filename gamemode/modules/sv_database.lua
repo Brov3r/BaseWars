@@ -594,6 +594,70 @@ function MODULE:AddPlayerData(target, key, amount, reason, actor)
     return change(target, key, "Add", amount, reason, actor)
 end
 
+-- Keep level-ups in the same draft as the XP credit, including any unsaved gameplay changes.
+local function stageRewards(profile, amounts, reason, updates)
+    local draft, seen = nil, {}
+    for key, amount in pairs(amounts) do
+        local field = fields[key]
+        if not field or not field.methods.Add then return nil, "Unavailable reward field" end
+        local current = profile.values[key]
+        local value, err = calculate(field, current, "Add", amount)
+        if value == nil or value == current then return nil, err or "Empty reward" end
+        local changes, problem = hook.Run("BW.ProfileChanging", profile.ply or profile.id, key, current, value)
+        if changes == false then return nil, problem or "Reward rejected" end
+        if changes == nil then changes = { [key] = value } end
+        if type(changes) ~= "table" or changes[key] == nil then return nil, "Invalid reward change set" end
+        for name, input in pairs(changes) do
+            local linked = fields[name]
+            if seen[name] or not linked or (name ~= key and not linked.methods.Set) then
+                return nil, "Conflicting reward fields"
+            end
+            local result = normalize(linked, input)
+            if not allowed(linked, result) then return nil, "Invalid reward value" end
+            seen[name] = true
+            draft = stage(draft or profile, linked, result, reason)
+            updates[#updates + 1] = {
+                profile = profile, field = linked, before = profile.values[name], value = result, source = key
+            }
+        end
+    end
+    if not draft then return nil, "Missing reward" end
+    return draft
+end
+
+--- Commits a unique claim and all its credits before publishing any balance or level. Server only.
+---@param grants table<string, table<string, number|string>> # Positive credits by profile ID and field name.
+---@param reason string # Audit label identifying the source of the rewards.
+---@param claim fun(db: BWDatabase): boolean, string? # Reserve the claim in SQLite, returning true only for a new claim.
+---@return boolean committed # True after the claim and every recipient's profile are durable.
+---@return string? err # Rejection or storage error, absent after a successful commit.
+function MODULE:GrantRewards(grants, reason, claim)
+    if not next(grants) or type(reason) ~= "string" or #reason > config.History.ReasonBytes then
+        return false, "Invalid reward request"
+    end
+    local updates = {}
+    local ok, err = self:Transaction(function(db)
+        local claimed, problem = claim(db)
+        if not claimed then return false, problem end
+        for id, amounts in pairs(grants) do
+            if not validID(id) then return false, "Invalid reward profile ID" end
+            local profile, failure = resolve(id)
+            if not profile or profile.blocked then return false, failure or "Unsaved reward profile" end
+            local draft, issue = stageRewards(profile, amounts, reason, updates)
+            if not draft then return false, issue end
+            persist(draft)
+        end
+    end)
+    if not ok then return false, err end
+    for _, item in ipairs(updates) do
+        accept(item.profile, item.field, item.value)
+    end
+    for _, item in ipairs(updates) do
+        profileChanged(item.profile, item.field.key, item.before, item.value, item.source)
+    end
+    return true
+end
+
 --- Commits a debit immediately, including any earlier pending changes. Server only.
 ---@param target Player|string # Connected player or profile ID string.
 ---@param key string # Field with Remove enabled.

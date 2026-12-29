@@ -172,6 +172,102 @@ BW.Config = {
             Settings = "Settings"
         },
 
+        --- F4 code redemption, referral progress and private server responses.
+        Rewards = {
+            Category = "Promo codes",
+            Promo = "Promo codes",
+            Referral = "Referrals",
+            Admin = "Administration",
+            Redeem = "Redeem",
+            Apply = "Apply code",
+            Refresh = "Refresh",
+            Enter = "Enter a promo code",
+            PromoHint = "Codes are case-insensitive. Each code has its own activation limits.",
+            Format = "Use 3-24 letters A-Z, digits, hyphens or underscores.",
+            Unavailable = "This feature is disabled.",
+            Denied = "Your group cannot manage promo codes.",
+            NotReady = "Your profile is still loading. Try again shortly.",
+            Failure = "Could not save your changes. Please try again.",
+            Wait = "Please wait before trying again.",
+            Timeout = "No response from the server. Check your status before retrying.",
+            Unknown = "This code is invalid or inactive.",
+            Expired = "This promo code has expired.",
+            Full = "This code has reached its activation limit.",
+            Used = "You have reached your activation limit for this code.",
+            NoSpace = "Stand in a clear area on foot to receive your items.",
+            HasWeapon = "You already have this weapon.",
+            NoItem = "This item is unavailable. Your code was not used.",
+            KarmaFull = "Not enough room for the full karma reward. Your code was not used.",
+            Success = "Received {rewards}",
+            Reward = "{label} +{value}",
+            Item = "{label} · {value}",
+            Separator = "   /   ",
+            Money = "Money",
+            Exp = "XP",
+            Karma = "Karma",
+            Weapon = "Weapon ID",
+            Entity = "Entity ID",
+            Role = "Role",
+            NotAvailable = "Not available yet",
+
+            --- The inviter and invited player can have different payout amounts.
+            Invite = {
+                Own = "Your referral code",
+                Copy = "Copy code",
+                Copied = "Referral code copied.",
+                Stats = "Invited {total}    ·    Completed {paid}",
+                Hint = "After {minutes} min of play, you get {inviter} and your friend gets {guest}.",
+                Enter = "Enter a friend's code",
+                Rule = "You can link one friend. Only time played after entering their code counts.",
+                Self = "You cannot use your own referral code.",
+                Already = "You have already linked a referral code.",
+                Linked = "Code linked. Your playtime now counts toward the reward.",
+                Progress = "Referral progress    ·    {played} / {required} min",
+                Paid = "Referral completed. Both rewards have been paid.",
+                Payout = "Referral reward received: {amount}."
+            },
+
+            --- Administration controls for issuing codes and changing their availability.
+            Manage = {
+                New = "New code",
+                Code = "Code",
+                Create = "Create",
+                Save = "Save",
+                Cancel = "Cancel",
+                Edit = "Edit",
+                Enable = "Enable",
+                Disable = "Disable",
+                Delete = "Delete",
+                ConfirmDelete = "Delete {code}?",
+                DeleteWarning = "This permanently deletes the code and all its activations. You can reuse the name.",
+                KeepRewards = "Players keep rewards they already received.",
+                Deleted = "Promo code and activation history deleted.",
+                Changed = "This code has changed or no longer exists. Reopen the list.",
+                Total = "Limit (0 = unlimited)",
+                PerPlayer = "Uses per player",
+                Hours = "Hours (0 = forever)",
+                Unchanged = "Keep expiry",
+                Rewards = "Rewards",
+                Usage = "{used} / {limit} uses   ·   {perPlayer} per player",
+                Unlimited = "Unlimited",
+                Active = "Active",
+                Disabled = "Disabled",
+                Expired = "Expired",
+                Full = "Limit reached",
+                Until = "Expires {date}",
+                Date = "%d.%m.%Y %H:%M",
+                Empty = "No promo codes yet.",
+                Previous = "Previous",
+                Next = "Next",
+                Page = "Page {page}",
+                Duplicate = "This code already exists.",
+                Invalid = "Check the code, limits and reward values.",
+                Missing = "Choose at least one reward.",
+                Saved = "Promo code saved.",
+                Fixed = "Rewards are fixed after creation. Create a new code to change them."
+            }
+        },
+
         --- The F4 landing page combines the current server's status with the local player's profile.
         Dashboard = {
             Title = "Dashboard",
@@ -548,6 +644,58 @@ BW.Config = {
         ClickSound = "garrysmod/ui_click.wav",
         SuccessSound = "buttons/button9.wav",
         ErrorSound = "buttons/button10.wav"
+    },
+
+    --- Hide disabled F4 tabs and reject their requests on the server. Disable both to hide the category.
+    Rewards = {
+        Message = "bw_Rewards",
+
+        --- Count only the invited player's online seconds after they enter a code.
+        --- RequiredSeconds is fixed at activation. Money amounts are read at payout.
+        Referrals = {
+            Enabled = true,
+            RequiredSeconds = 3600,
+            InviterMoney = 50000,
+            GuestMoney = 50000
+        },
+
+        --- Limits apply to new promo codes and edits. Redemption is available to every player.
+        PromoCodes = {
+            Enabled = true,
+            MaxUses = 1000000,
+            MaxHours = 87600,
+
+            --- Exact GetUserGroup names allowed to see the admin tab and manage all codes.
+            --- Only grant this to trusted groups. They can issue currency, weapon and entity classes.
+            AdminGroups = {
+                superadmin = true,
+                admin = false
+            },
+
+            --- Checks the same group policy for F4 navigation and incoming requests. Shared.
+            ---@param ply Player # Player whose current server group determines access.
+            ---@return boolean allowed # True only for a valid player in an explicitly enabled group.
+            CanManage = function(ply)
+                return IsValid(ply) and BW.Config.Rewards.PromoCodes.AdminGroups[ply:GetUserGroup()] == true
+            end,
+
+            --- Ordered admin fields. IDs also identify rewards stored in SQLite.
+            --- Field credits use the profile API. Item handlers are registered in sv_promocodes.lua.
+            Types = {
+                --- Credit the exact balance in whole currency units.
+                { ID = "Money", Max = 1000000000, Field = "Money" },
+                --- Apply progression and level-ups together with the claim.
+                { ID = "Exp", Max = 10000000, Field = "Exp" },
+                --- Reject the claim if the full reward would exceed the player's cap.
+                { ID = "Karma", Max = 100, Field = "Karma" },
+                --- Role grants stay disabled until a server role provider is available.
+                { ID = "Role", Disabled = true },
+                --- Enter a weapon class to give once for the current life.
+                { ID = "Weapon" },
+                --- Enter a standalone entity class to spawn near the player.
+                { ID = "Entity" }
+            }
+        }
     },
 
     --- Replace the pause menu during normal play. Shift+Escape still opens the native menu.
