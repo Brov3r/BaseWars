@@ -65,7 +65,35 @@ BW.Config = {
         --- Shared F4 window labels used by every registered section.
         Menu = {
             Heading = "BaseWars",
-            Close = "Close"
+            Close = "Close",
+            Settings = "Settings"
+        },
+
+        --- The F4 landing page combines the current server's status with the local player's profile.
+        Dashboard = {
+            Title = "Dashboard",
+            Map = "Map  ·  {map}",
+            Online = "{count} / {max} online",
+            Ping = "{ping} ms",
+            Population = "Players by faction",
+            OnlineLabel = "online",
+            Unaffiliated = "No faction",
+            Others = "Other factions",
+            Share = "{percent}%",
+            ActiveFactions = "Active factions",
+            AverageLevel = "Average level",
+            Level = "Level {level}",
+            Experience = "{xp} / {required} XP",
+            MaxLevel = "Maximum level",
+            Profile = "Your profile",
+            Group = "Server group",
+            Karma = "Karma",
+            Joined = "First joined",
+            Stats = "Lifetime stats",
+            Time = "Time played",
+            Duration = "{hours}h {minutes}m",
+            Kills = "Player kills",
+            Deaths = "Deaths"
         },
 
         --- Actions and labels on the in-world Escape menu.
@@ -259,6 +287,9 @@ BW.Config = {
                 Citizens = "Citizens",
                 FilterAll = "All",
                 FilterFree = "Free",
+                Search = "Search factions or players",
+                NoMatches = "No matching factions or players",
+                CreateSymbol = "+",
                 Showing = "{visible} of {total}",
                 NoPlayers = "No players in this group",
                 CitizenHint = "Players without a faction",
@@ -807,34 +838,36 @@ BW.Config = {
             }
         },
 
-        --- Keep Inter legible at 720p and scale down only when the F4 window would exceed the viewport.
+        --- Use the scoreboard's light Inter styles for the F4 navigation, lists and forms.
         Menu = {
             Family = "Inter",
             File = "resource/fonts/Inter.ttf",
 
-            --- Fit a 970-pixel window on narrow screens while keeping the same proportions.
-            Scales = { 0.6, 0.75, 0.85, 1 },
+            --- Leave room for both columns on narrow screens and scale controls up through 4K.
+            Scales = { 0.6, 0.75, 0.85, 1, 1.25, 1.5, 2 },
 
             --- Text hierarchy shared by sidebar navigation, lists and forms.
             Styles = {
                 --- Main form heading.
-                Title = { Size = 27, Weight = 700 },
+                Title = { Size = 25, Weight = 300 },
                 --- List titles and section headings.
-                Name = { Size = 24, Weight = 700 },
+                Name = { Size = 21, Weight = 400 },
                 --- Sidebar labels and regular action buttons.
-                Label = { Size = 20, Weight = 400 },
+                Label = { Size = 18, Weight = 400 },
                 --- Compact actions and roster filters.
                 ButtonSmall = { Size = 17, Weight = 400 },
+                --- Keep the single-character creation action sharp at every menu scale.
+                Symbol = { Size = 36, Weight = 500 },
                 --- Editable values, player names and main actions.
-                Body = { Size = 20, Weight = 500 },
+                Body = { Size = 19, Weight = 400 },
                 --- Counters, filters and secondary details.
-                Small = { Size = 17, Weight = 500 },
+                Small = { Size = 16, Weight = 400 },
                 --- Secondary details below list entries.
-                Detail = { Size = 15, Weight = 500 }
+                Detail = { Size = 15, Weight = 400 }
             }
         },
 
-        --- Scale the Tab roster independently of the fixed-size F4 menu.
+        --- Scale the Tab roster independently of the F4 menu.
         Scoreboard = {
             Family = "Inter",
             File = "resource/fonts/Inter.ttf",
@@ -1281,9 +1314,9 @@ BW.Config = {
             Message = Color(245, 246, 248)
         },
 
-        --- Darken the map behind Tab while keeping individual rows and actions distinct.
+        --- Tint the blurred map behind Tab while keeping individual rows and actions distinct.
         Scoreboard = {
-            Backdrop = Color(7, 8, 10, 182),
+            Backdrop = Color(7, 8, 10, 148),
             Row = Color(13, 14, 17, 179),
             Hover = Color(34, 39, 43, 220),
             Selected = Color(17, 19, 22, 225),
@@ -1291,28 +1324,30 @@ BW.Config = {
             Accent = Color(47, 237, 167)
         },
 
-        --- Common surfaces, controls and status colors for all F4 sections.
+        --- Use opaque graphite surfaces to keep F4 contrast independent of the blurred map.
         Menu = {
-            Background = Color(30, 39, 50),
-            Border = Color(73, 89, 106),
-            RowBorder = Color(63, 78, 94),
-            Row = Color(39, 50, 63),
-            Hover = Color(48, 61, 75),
-            Selected = Color(29, 70, 62),
-            OwnFaction = Color(36, 57, 64),
-            OwnFactionHover = Color(43, 68, 73),
+            Background = Color(23, 26, 30),
+            Header = Color(19, 22, 26),
+            Toolbar = Color(33, 37, 42),
+            Border = Color(66, 74, 82),
+            RowBorder = Color(54, 60, 67),
+            Row = Color(35, 39, 44),
+            Hover = Color(44, 49, 55),
+            Selected = Color(29, 68, 59),
+            OwnFaction = Color(31, 48, 46),
+            OwnFactionHover = Color(39, 60, 56),
             LeaderBadge = Color(70, 53, 30),
             OfficerBadge = Color(27, 51, 84),
             MemberBadge = Color(22, 56, 49),
-            Active = Color(92, 232, 175),
-            Field = Color(22, 30, 40),
-            Sidebar = Color(25, 33, 43),
-            Control = Color(57, 72, 87),
-            Muted = Color(182, 196, 211),
-            Accent = Color(62, 214, 153),
+            Active = Color(112, 249, 196),
+            Field = Color(24, 27, 31),
+            Sidebar = Color(44, 49, 55),
+            Control = Color(51, 57, 64),
+            Muted = Color(170, 179, 190),
+            Accent = Color(47, 237, 167),
             Red = Color(240, 115, 120),
             Gold = Color(235, 192, 102),
-            Grip = Color(63, 91, 91),
+            Grip = Color(100, 110, 120),
             Danger = Color(90, 35, 40),
             DangerHover = Color(115, 44, 51)
         },

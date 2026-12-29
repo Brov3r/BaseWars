@@ -279,13 +279,14 @@ if CLIENT then
         ---@cast owner BWMenuModule
         navigation = owner
         local text = BW.Config.Text.Factions.Menu
-        owner:Register("factions", {
-            Category = text.Category, Label = text.All, Icon = Material("icon16/group.png", "smooth"), Order = 100,
-            Panel = "BWFactionMenu", Open = activate, Enabled = available
-        })
-        owner:Register("factions.manage", {
-            Category = text.Category, Label = text.Mine, Icon = Material("icon16/group_gear.png", "smooth"), Order = 110,
-            Panel = "BWFactionMenu", Open = activate, Enabled = available
+        owner:RegisterCategory("factions", {
+            Label = text.Category, Icon = "icon16/group.png", Order = 100, Enabled = available,
+            Tabs = {
+                { ID = "factions", Label = text.All, Icon = "icon16/application_view_list.png",
+                    Panel = "BWFactionMenu", Open = activate },
+                { ID = "factions.manage", Label = text.Mine, Icon = "icon16/group_gear.png",
+                    Panel = "BWFactionMenu", Open = activate }
+            }
         })
     end
 
@@ -397,8 +398,7 @@ function MODULE:Shutdown()
         if meta and meta[name] == fn then meta[name] = nil end
     end
     if navigation then
-        navigation:Unregister("factions")
-        navigation:Unregister("factions.manage")
+        navigation:UnregisterCategory("factions")
         navigation = nil
     end
     menu = nil

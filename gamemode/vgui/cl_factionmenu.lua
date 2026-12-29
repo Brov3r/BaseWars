@@ -1,6 +1,3 @@
----@class BWFactionScrollBar : DVScrollBar # Derma scrollbar with a themed grip for the roster.
----@field btnGrip DScrollBarGrip # Draggable grip installed by DVScrollBar during initialization.
-
 ---@class BWFactionRowPlayer : BWFactionPlayer # Connected player displayed in the F4 roster.
 ---@field GetLevel? fun(self: BWFactionRowPlayer): integer? # Public level, absent before client profile sync.
 ---@field Notify fun(self: BWFactionRowPlayer, id: integer, text: string) # Local feedback for a copied SteamID.
@@ -22,11 +19,14 @@
 ---@field Scale number # Layout multiplier provided by the menu.
 ---@field Colors table # Common F4 color roles.
 ---@field Filter string # Active roster filter, one of all, open or free.
+---@field Query string # Local search text retained while switching tabs and receiving roster updates.
+---@field Search? DTextEntry # Current filter input, absent while managing a faction.
+---@field ContentWidth number # Unscaled space between equal page margins, with the scrollbar in the right margin.
 ---@field List DScrollPanel # Scrollable content below the active section heading.
 ---@field BottomInset number # Space below the list for padding or a temporary status line.
 local PANEL = {}
 
-local LIST_TOP, PADDING = 72, 18
+local LIST_TOP, PADDING, GAP, SHORTCUT = 72, 18, 10, 44
 
 local function silk(name)
     return Material("icon16/" .. name .. ".png", "smooth")
@@ -36,6 +36,7 @@ local icons = {
     lock = silk("lock"), leader = silk("award_star_gold_3"),
     expand = silk("bullet_arrow_down"), collapse = silk("bullet_arrow_up"),
     all = silk("application_view_list"), open = silk("lock_open"), free = silk("user_green"),
+    search = silk("magnifier"),
     current = silk("tick"), full = silk("stop"), joined = silk("group"), manage = silk("group_gear"),
     join = silk("door_in"), leave = silk("door_out"), disband = silk("group_delete"),
     invite = silk("user_add"), kick = silk("user_delete"), promote = silk("arrow_up"), demote = silk("arrow_down"),
@@ -47,6 +48,7 @@ local icons = {
 
 -- All game sections use the same drawing and scaling helpers as the parent window.
 local ui = BW.MenuUI
+local rect = ui.Rect
 local icon, caption, fit, place, avatar, panel = ui.Icon, ui.Caption, ui.Fit, ui.Place, ui.Avatar, ui.Panel
 
 local function dim(w, h)
@@ -78,7 +80,7 @@ local function feedback(self, x, y)
 end
 
 local function problem(self, message)
-    self.Problem = fit(message, self.Fonts.Small, (IsValid(self.Dialog) and 456 or 692) * self.Scale)
+    self.Problem = fit(message, self.Fonts.Small, (IsValid(self.Dialog) and 456 or self.ContentWidth - 60) * self.Scale)
     ui.PlayResult(false)
 end
 
@@ -144,13 +146,15 @@ local function button(self, parent, x, y, w, h, label, material, action, mode)
             ink, fill = c.Muted, style == "status" and c.Background or c.Row
         elseif style == "primary" then
             fill, ink = hover and c.Active or c.Accent, c.Field
+        elseif style == "enabled" then
+            fill, ink = hover and c.OwnFactionHover or c.Selected, c.Accent
         elseif style == "danger" then
             fill, ink = hover and c.DangerHover or c.Danger, BW.Config.Palette.LightRed
         elseif style == "leader" then
             ink = c.Gold
         end
         if hover and control:IsDown() then fill, ink = c.Selected, c.Accent end
-        draw.RoundedBox(6 * s, 0, 0, wide, tall, background(fill))
+        rect(background(fill), 0, 0, wide, tall)
         drawLabel(ink)
         return true
     end
@@ -179,7 +183,7 @@ local function field(self, parent, x, y, w, hint, limit, order, changed, enter, 
     entry.OnEnter = function() if not self.Request then enter() end end
     frame.Paint = function(_, wide, tall)
         local c = self.Colors
-        draw.RoundedBox(6 * s, 0, 0, wide, tall, c.Field)
+        rect(c.Field, 0, 0, wide, tall)
         if entry:HasFocus() then
             surface.SetDrawColor(c.Accent)
             surface.DrawRect(7 * s, tall - 2, wide - 14 * s, 2)
@@ -219,7 +223,7 @@ local function dialog(self, title, height)
     box:Center()
     box.Paint = function(_, w, h)
         local c = self.Colors
-        draw.RoundedBox(12 * s, 0, 0, w, h, c.Row)
+        rect(c.Sidebar, 0, 0, w, h)
         caption(title, f.Name, 28 * s, 39 * s, BW.Config.Palette.White)
         feedback(self, 28 * s, h - 84 * s)
     end
@@ -266,43 +270,41 @@ local function requestJoin(self, group)
 end
 
 local function layoutList(self)
-    -- Dialogs show their own errors. Only reserve a footer when the page itself has feedback.
+    -- Only inline feedback needs space outside the scrolling viewport.
     local status = (self.Request or self.Problem) and not IsValid(self.Dialog)
     local inset = status and 36 or PADDING
     if inset == self.BottomInset then return end
     self.BottomInset = inset
-    place(self.List, self.Scale, 20, LIST_TOP, 716, self:GetTall() / self.Scale - LIST_TOP - inset)
+    -- The track and its gap fit inside the right margin, even when scrolling is enabled.
+    place(self.List, self.Scale, PADDING, LIST_TOP, self.ContentWidth + 12, self:GetTall() / self.Scale - LIST_TOP - inset)
 end
 
 local function scrollPanel(self, parent)
-    local s, c = self.Scale, self.Colors
     local list = vgui.Create("DScrollPanel", parent)
     self.List, self.BottomInset = list, 0
     layoutList(self)
-    local bar = list:GetVBar()
-    --- The built-in vertical scrollbar owns its grip.
-    ---@cast bar BWFactionScrollBar
-    bar:SetWide(math.Round(6 * s))
-    bar:SetHideButtons(true)
-    bar.Paint = function(_, w, h) draw.RoundedBox(3 * s, 0, 0, w, h, c.Row) end
-    bar.btnGrip.Paint = function(grip, w, h)
-        draw.RoundedBox(3 * s, 0, 0, w, h, grip:IsHovered() and c.Accent or c.Grip)
-    end
+    ui.StyleScroll(list, self.Scale)
     return list:GetCanvas()
 end
 
 local function stripe(tint, scale, height)
-    draw.RoundedBox(2 * scale, 6 * scale, 12 * scale, 4 * scale, height - 24 * scale, tint)
+    rect(tint, 0, 2 * scale, 3 * scale, height - 4 * scale)
 end
 
-local function section(self, canvas, y, h, title, subtitle, tint)
+local function toolbar(self, w)
+    local h = math.Round(62 * self.Scale)
+    rect(self.Colors.Toolbar, 0, 0, w, h)
+    rect(self.Colors.RowBorder, 0, h - 1, w, 1)
+end
+
+local function section(self, canvas, y, h, title, subtitle, tint, width, x)
     local s, f = self.Scale, self.Fonts
-    local card = panel(canvas, s, 0, y, 704, h)
+    local card = panel(canvas, s, x or 0, y, width or self.ContentWidth, h)
     card.Paint = function(_, w, height)
-        draw.RoundedBox(9 * s, 0, 0, w, height, self.Colors.Row)
+        rect(self.Colors.Row, 0, 0, w, height)
         if tint then stripe(tint, s, 62 * s) end
-        caption(title, f.Name, 18 * s, 20 * s, BW.Config.Palette.White)
-        caption(subtitle, f.Small, 18 * s, 42 * s, self.Colors.Muted)
+        caption(title, f.Name, PADDING * s, 20 * s, BW.Config.Palette.White)
+        caption(subtitle, f.Small, PADDING * s, 42 * s, self.Colors.Muted)
     end
     return card
 end
@@ -341,7 +343,7 @@ local function badge(self, text, tint, fill, image)
     local margin = image and 19 * s or 0
     local width = surface.GetTextSize(label) + margin + 16 * s
     local function paint(x, y)
-        draw.RoundedBox(5 * s, x, y - 10 * s, width, 20 * s, fill)
+        rect(fill, x, y - 10 * s, width, 20 * s)
         if image then icon(image, x + 7 * s, y, 14 * s) end
         caption(label, font, x + margin + 8 * s, y, tint)
     end
@@ -356,7 +358,8 @@ local function memberRow(self, parent, y, member, group)
     ---@cast member BWFactionRowPlayer
     local uid, name = member:UserID(), member:Nick()
     local rank = group and group.Members[uid]
-    local row = panel(parent, s, 16, y, 672, 56)
+    local width = math.floor(parent:GetWide() / s + 0.5) - 32
+    local row = panel(parent, s, 16, y, width, 56)
     row:SetTooltip(t.PlayerHint)
     row.OnMousePressed = function(_, key)
         if key == MOUSE_RIGHT then playerMenu(self, member) end
@@ -373,7 +376,7 @@ local function memberRow(self, parent, y, member, group)
     end
     local badgeW, drawBadge = badge(self, rankName, tint, fill, image)
     local actions = group and self.Context == group.ID and member ~= ply and rank ~= "leader"
-    local left, available = 64 * s, (actions and 260 or 480) * s
+    local left, available = 64 * s, (width - (actions and 412 or 192)) * s
     local nick = fit(name, f.Body, available - badgeW - 9 * s)
     local badgeX = left + surface.GetTextSize(nick) + 9 * s
     local background = ui.Transition()
@@ -386,7 +389,7 @@ local function memberRow(self, parent, y, member, group)
             cached, cachedRole = level, role
             details = fit(string.Interpolate(t.PlayerInfo, { level = level, role = role }), f.Detail, available)
         end
-        draw.RoundedBox(7 * s, 0, 0, w, h, background(btn:IsHovered() and c.RowBorder or c.Hover))
+        rect(background(btn:IsHovered() and c.RowBorder or c.Hover), 0, 0, w, h)
         caption(nick, f.Body, left, 17 * s, BW.Config.Palette.White)
         drawBadge(badgeX, 17 * s)
         caption(details, f.Detail, left, 38 * s, c.Muted)
@@ -395,7 +398,7 @@ local function memberRow(self, parent, y, member, group)
     local id = tostring(uid)
     if not group then
         if ply:HasFactionPermission("Invite") then
-            button(self, row, 558, 11, 104, 34, t.Invite, icons.invite, function()
+            button(self, row, width - 114, 11, 104, 34, t.Invite, icons.invite, function()
                 submit(self, "invite", id)
             end, "primary")
         end
@@ -406,15 +409,15 @@ local function memberRow(self, parent, y, member, group)
     if leader then
         local promote = rank == "member"
         local arrow = promote and icons.promote or icons.demote
-        button(self, row, 334, 11, 102, 34, promote and t.Promote or t.Demote, arrow, function()
+        button(self, row, width - 338, 11, 102, 34, promote and t.Promote or t.Demote, arrow, function()
             submit(self, promote and "promote" or "demote", id)
         end)
-        button(self, row, 444, 11, 134, 34, t.Transfer, icons.leader, function()
+        button(self, row, width - 228, 11, 134, 34, t.Transfer, icons.leader, function()
             confirm(self, "transfer", name, id)
         end, "leader")
     end
     if ply:HasFactionPermission("Kick") and (leader or rank == "member") then
-        button(self, row, 586, 11, 76, 34, t.Kick, icons.kick, function()
+        button(self, row, width - 86, 11, 76, 34, t.Kick, icons.kick, function()
             confirm(self, "kick", name, id)
         end, "danger")
     end
@@ -441,7 +444,7 @@ local function rows(self, parent, y, group, members)
         y = y + 62
     end
     local function note(label)
-        local view = panel(parent, self.Scale, 18, y, 665, 24)
+        local view = panel(parent, self.Scale, 18, y, parent:GetWide() / self.Scale - 36, 24)
         view.Paint = function(_, _, h) caption(label, self.Fonts.Small, 0, h / 2, self.Colors.Muted) end
     end
     if #members == 0 then
@@ -467,8 +470,13 @@ local function groupCard(self, canvas, id, group, citizens, relayout)
     local own = self.Context == id
     local mine = own and group ~= nil
     local color = group and group.Color or team.GetColor(BW.Config.Factions.CitizenTeam)
-    local capacityX = (mine and 358 or 457) * s
-    local maxText = capacityX - 60 * s
+    local width = self.ContentWidth
+    local actionX = width - 126
+    local firstActionX = mine and actionX - 100 or actionX
+    -- Anchor the counter and its meter to the first action actually present in this row.
+    local capacityX = (firstActionX - 16 - 100) * s
+    local wide = width >= 980
+    local maxText = capacityX - (wide and 272 or 60) * s
     local badgeW, drawBadge = 0, nil
     if mine then badgeW, drawBadge = badge(self, t.Own, c.Accent, c.MemberBadge) end
     local lockW = group and group.Locked and 24 * s or 0
@@ -476,35 +484,35 @@ local function groupCard(self, canvas, id, group, citizens, relayout)
     local lockX = 52 * s + surface.GetTextSize(label)
     local subtitle = group and string.Interpolate(t.Leader, { player = leaderName(self, group) }) or t.CitizenHint
     subtitle = fit(subtitle, f.Small, maxText)
-    local access = group and fit(accessLabel(self, group), f.Small, maxText)
+    local access = group and fit(accessLabel(self, group), f.Small, wide and 196 * s or maxText)
     local occupancy = group and capacity(self, group) or string.Interpolate(t.Unlimited, { count = #citizens })
     local fill = group and math.min(1, count(group) / BW.Config.Factions.MaxMembers) or 1
-    local card = panel(canvas, s, 0, 0, 704, 80)
+    local card = panel(canvas, s, 0, 0, width, 68)
     local header = ui.Button(card)
     local background = ui.Transition()
-    place(header, s, 0, 0, 704, 80)
+    place(header, s, 0, 0, width, 68)
     header.Paint = function(btn, w, h)
-        local collapsed = card:GetTall() <= h
         local normal, hover = c.Row, c.Hover
         if mine then normal, hover = c.OwnFaction, c.OwnFactionHover end
         local fillColor = background(btn:IsHovered() and hover or normal)
-        draw.RoundedBoxEx(9 * s, 0, 0, w, h, fillColor, true, true, collapsed, collapsed)
+        rect(fillColor, 0, 0, w, h)
         stripe(color, s, h)
         icon(self.Expanded[id] and icons.collapse or icons.expand, 14 * s, h / 2, 16 * s)
-        caption(label, f.Name, 44 * s, 27 * s, BW.Config.Palette.White)
-        if lockW > 0 then icon(icons.lock, lockX, 27 * s, 16 * s) end
-        if drawBadge then drawBadge(lockX + lockW, 27 * s) end
-        caption(self.Expanded[id] and access or subtitle, f.Small, 44 * s, 53 * s, c.Muted)
-        caption(occupancy, f.Small, capacityX + 100 * s, group and 29 * s or h / 2, c.Muted, TEXT_ALIGN_RIGHT)
+        caption(label, f.Name, 44 * s, 22 * s, BW.Config.Palette.White)
+        if lockW > 0 then icon(icons.lock, lockX, 22 * s, 16 * s) end
+        if drawBadge then drawBadge(lockX + lockW, 22 * s) end
+        caption(not wide and self.Expanded[id] and access or subtitle, f.Small, 44 * s, 46 * s, c.Muted)
+        caption(occupancy, f.Small, capacityX + 100 * s, group and 24 * s or h / 2, c.Muted, TEXT_ALIGN_RIGHT)
         if group then
-            draw.RoundedBox(3 * s, capacityX, 49 * s, 100 * s, 6 * s, c.Border)
-            if fill > 0 then draw.RoundedBox(3 * s, capacityX, 49 * s, math.max(1, 100 * s * fill), 6 * s, color) end
+            if wide then caption(access, f.Small, capacityX - 212 * s, h / 2, c.Muted) end
+            rect(c.Border, capacityX, 43 * s, 100 * s, 4 * s)
+            if fill > 0 then rect(color, capacityX, 43 * s, math.max(1, 100 * s * fill), 4 * s) end
         end
         return true
     end
     local labelAction, image, action
     if mine then
-        button(self, header, 478, 22, 92, 36, t.LeaveShort, icons.leave, function()
+        button(self, header, firstActionX, 16, 92, 36, t.LeaveShort, icons.leave, function()
             confirm(self, "leave", group.Name)
         end, "danger")
         labelAction, image = t.Mine, icons.manage
@@ -522,7 +530,7 @@ local function groupCard(self, canvas, id, group, citizens, relayout)
         labelAction, image = t.Join, icons.join
         action = function() requestJoin(self, group) end
     end
-    local btn = button(self, header, 578, 22, 110, 36, labelAction, image, action, action and "primary" or "status")
+    local btn = button(self, header, actionX, 16, 110, 36, labelAction, image, action, action and "primary" or "status")
     if labelAction == t.Joined then btn:SetTooltip(t.LeaveFirst) end
 
     local details
@@ -530,8 +538,8 @@ local function groupCard(self, canvas, id, group, citizens, relayout)
         if show and not details then
             local members = sortedMembers(group, citizens)
             local height = 16 + memberHeight(group, members)
-            details = panel(card, s, 0, 80, 704, height)
-            details.Paint = function(_, w, h) draw.RoundedBoxEx(9 * s, 0, 0, w, h, c.Row, false, false, true, true) end
+            details = panel(card, s, 0, 68, width, height)
+            details.Paint = function(_, w, h) rect(c.Row, 0, 0, w, h) end
             rows(self, details, 10, group, members)
         end
         if not details then return end
@@ -558,24 +566,56 @@ local function groupCard(self, canvas, id, group, citizens, relayout)
     return card
 end
 
+-- Match the same Latin and Cyrillic letters as the server's faction name check.
+local function fold(value)
+    return (value:lower():gsub("\208[\129\144-\175]", function(letter)
+        local code = utf8.codepoint(letter)
+        return utf8.char(code == 1025 and 1105 or code + 32)
+    end))
+end
+
+local function createShortcut(self, page)
+    local s, c = self.Scale, self.Colors
+    local btn = ui.Button(page)
+    local diameter = 2 * math.Round(SHORTCUT * s / 2)
+    local inset = math.Round(PADDING * s) + diameter
+    btn:SetSize(diameter, diameter)
+    btn:SetPos(page:GetWide() - inset, page:GetTall() - inset)
+    btn:SetZPos(1)
+    btn:SetTooltip(self.Text.Title)
+    btn.OnMouseWheeled = function(_, delta) return self.List:OnMouseWheeled(delta) end
+    local background = ui.Transition()
+    btn.Paint = function(ctrl, w, h)
+        local hot = ctrl:IsHovered() and not self.Request
+        draw.RoundedBox(w / 2, 0, 0, w, h, background(hot and c.Active or c.Accent))
+        caption(self.Text.CreateSymbol, self.Fonts.Symbol, w / 2, h / 2 - 2 * s, c.Field, TEXT_ALIGN_CENTER)
+        return true
+    end
+    btn.DoClick = function()
+        if self.Context == 0 and self.Window:Select("factions.manage") then ui.PlayClick() end
+    end
+end
+
 local function roster(self, page, scroll)
     local s, t, c, f = self.Scale, self.Text, self.Colors, self.Fonts
     local registry = BW.Loader.Modules.factions
     --- The shared registry owns all visible faction snapshots.
     ---@cast registry BWFactions
-    local ids, citizens, cards = { 0 }, {}, {}
-    local total = 1
+    local ids, citizens, names = { 0 }, {}, { [0] = { t.Citizens } }
+    for id, group in pairs(registry.Groups) do
+        ids[#ids + 1] = id
+        names[id] = { group.Label }
+    end
     for _, member in player.Iterator() do
         --- Every connected player has the roster's membership reader.
         ---@cast member BWFactionPlayer
-        if IsValid(member) and not member:InFaction() then citizens[#citizens + 1] = member end
+        if IsValid(member) then
+            local id = member:GetFactionID() or 0
+            if id == 0 then citizens[#citizens + 1] = member end
+            if names[id] then table.insert(names[id], member:Nick()) end
+        end
     end
     local max = BW.Config.Factions.MaxMembers
-    for id, group in pairs(registry.Groups) do
-        total = total + 1
-        if self.Filter == "all" or self.Filter == "open" and not group.Locked
-            or self.Filter == "free" and count(group) < max then ids[#ids + 1] = id end
-    end
     table.sort(ids, function(a, b)
         if a == b then return false end
         if a == 0 or b == 0 then return a == 0 end
@@ -586,55 +626,100 @@ local function roster(self, page, scroll)
         if l ~= r then return l > r end
         return left.Name:lower() < right.Name:lower()
     end)
-    local counter = string.Interpolate(t.Showing, { visible = #ids, total = total })
-    page.Paint = function(_, w)
-        caption(counter, f.Small, w - 82 * s, 36 * s, c.Muted, TEXT_ALIGN_RIGHT)
+
+    -- Only the stack contributes to scroll height. Hidden results keep their expanded controls.
+    local canvas = scrollPanel(self, page)
+    local stack = panel(canvas, s, 0, 0, self.ContentWidth, 0)
+    -- Let the last action scroll clear of the floating button without shortening the viewport.
+    local tail = self.Context == 0 and math.Round((SHORTCUT + GAP) * s) or 0
+    local cards, visible, counter = {}, {}, ""
+    local function relayout()
+        local y = 0
+        for _, card in ipairs(visible) do
+            card:SetY(y)
+            y = y + card:GetTall() + math.Round(6 * s)
+        end
+        stack:SetTall(y + tail)
+        self.List:InvalidateLayout(true)
     end
+    for _, id in ipairs(ids) do
+        local group = registry.Groups[id]
+        cards[id] = {
+            panel = groupCard(self, stack, id, group, citizens, relayout),
+            search = fold(table.concat(names[id], "\n")),
+            open = not group or not group.Locked,
+            free = not group or count(group) < max
+        }
+    end
+    local function applyFilter(offset)
+        local query = fold(string.Trim(self.Query))
+        visible = {}
+        for _, id in ipairs(ids) do
+            local card = cards[id]
+            local match = (self.Filter == "all" or card[self.Filter])
+                and (query == "" or card.search:find(query, 1, true) ~= nil)
+            card.panel:SetVisible(match)
+            if match then visible[#visible + 1] = card.panel end
+        end
+        counter = string.Interpolate(t.Showing, { visible = #visible, total = #ids })
+        relayout()
+        self.List:GetVBar():SetScroll(offset)
+    end
+
+    page.Paint = function(_, w)
+        toolbar(self, w)
+        caption(counter, f.Small, w - PADDING * s, 31 * s, c.Muted, TEXT_ALIGN_RIGHT)
+        if #visible == 0 then
+            caption(t.NoMatches, f.Body, w / 2, (LIST_TOP + 44) * s, c.Muted, TEXT_ALIGN_CENTER)
+        end
+    end
+    local width = math.min(460, math.floor(self.ContentWidth * 0.41))
+    local hint = fit(t.Search, f.Body, (width - 48) * s)
+    local search, frame = field(self, page, PADDING, 9, width, hint, 96, 1, function(value)
+        self.Query = value
+        applyFilter(0)
+    end, function() self:RequestFocus() end)
+    search:SetWide(math.Round((width - 46) * s))
+    search:SetText(self.Query)
+    self.Search = search
+    frame.PaintOver = function(_, w, h) icon(icons.search, w - 28 * s, h / 2, 16 * s) end
+
     local function filter(key, label, x)
         local btn = ui.Button(page)
-        place(btn, s, x, 17, 82, 38)
-        local background, foreground = ui.Transition(), ui.Transition()
+        place(btn, s, x, 12, 82, 38)
         local drawLabel = buttonLabel(self, btn, icons[key], label, f.ButtonSmall)
         btn.Paint = function(control, w, h)
             local active = self.Filter == key
-            local fill = background(active and c.Selected or (control:IsHovered() and c.Hover or c.Background))
-            if fill ~= c.Background then draw.RoundedBox(6 * s, 0, 0, w, h, fill) end
-            local ink = active and c.Accent or (control:IsHovered() and BW.Config.Palette.White or c.Muted)
-            drawLabel(foreground(ink))
+            if active or control:IsHovered() then rect(active and c.Selected or c.Hover, 0, 0, w, h) end
+            drawLabel(active and c.Accent or (control:IsHovered() and BW.Config.Palette.White or c.Muted))
             return true
         end
         btn.DoClick = function()
             if key == self.Filter then return end
             ui.PlayClick()
-            self.Filter, self.Dirty, self.ResetScroll = key, true, true
+            self.Filter = key
+            applyFilter(0)
         end
     end
-    filter("all", t.FilterAll, 20)
-    filter("open", t.Open, 108)
-    filter("free", t.FilterFree, 196)
-    local canvas = scrollPanel(self, page)
-    local function relayout()
-        local y = 0
-        for _, card in ipairs(cards) do
-            card:SetPos(0, y)
-            y = y + card:GetTall() + math.Round(6 * s)
-        end
-        self.List:InvalidateLayout(true)
-    end
-    for _, id in ipairs(ids) do
-        cards[#cards + 1] = groupCard(self, canvas, id, registry.Groups[id], citizens, relayout)
-    end
-    relayout()
-    self.List:GetVBar():SetScroll(scroll)
+    filter("all", t.FilterAll, width + 34)
+    filter("open", t.Open, width + 122)
+    filter("free", t.FilterFree, width + 210)
+    if self.Context == 0 then createShortcut(self, page) end
+    applyFilter(scroll)
 end
 
 -- Preview the exact RGB value sent on creation, including the first random choice.
-local function editor(self, canvas, y, group)
+local function editor(self, canvas, y, group, x)
     local s, f, t, c, cfg = self.Scale, self.Fonts, self.Text, self.Colors, BW.Config.Factions
     local subtitle = group and t.SettingsHint or string.Interpolate(t.Subtitle, { max = cfg.MaxMembers })
-    local height = group and 418 or self:GetTall() / s - LIST_TOP - PADDING
+    local width = self.ContentWidth - (x or 0)
+    local inner = width - 2 * PADDING
+    local side = math.max(220, math.Round(inner * 0.3))
+    local main = inner - side - GAP
+    local right = PADDING + main + GAP
+    local height = group and 418 or math.Clamp(self:GetTall() / s - LIST_TOP - PADDING, 418, 542)
     local extra = height - 418
-    local box = section(self, canvas, y, height, group and t.Settings or t.Details, subtitle)
+    local box = section(self, canvas, y, height, group and t.Settings or t.Details, subtitle, nil, width, x)
     local name, tag, password, selected, invalid, updating
     local function save()
         if invalid then return problem(self, t.BadColor) end
@@ -657,19 +742,19 @@ local function editor(self, canvas, y, group)
         end
         submit(self, group and "edit" or "create", value, short, secret, selected and hex(selected) or "")
     end
-    name = field(self, box, 18, 66, 438, t.Name, cfg.MaxNameLength, 1, nil, save)
+    name = field(self, box, PADDING, 66, main, t.Name, cfg.MaxNameLength, 1, nil, save)
     local hint = string.Interpolate(t.TagHint, { min = cfg.MinTagLength, max = cfg.MaxTagLength })
-    tag = field(self, box, 466, 66, 220, hint, cfg.MaxTagLength, 2, nil, save)
-    password = field(self, box, 18, 120, 668, group and t.NewPassword or t.PasswordHint,
+    tag = field(self, box, right, 66, side, hint, cfg.MaxTagLength, 2, nil, save)
+    password = field(self, box, PADDING, 120, inner, group and t.NewPassword or t.PasswordHint,
         cfg.MaxPasswordBytes, 3, nil, save, true)
     if group then
         name:SetText(group.Name)
         tag:SetText(group.Tag)
     end
-    local label = panel(box, s, 18, 172, 668, 26)
+    local label = panel(box, s, PADDING, 172, inner, 26)
     label.Paint = function(_, _, h) caption(t.Color, f.Small, 0, h / 2, c.Muted) end
     local mixer = vgui.Create("DColorMixer", box)
-    place(mixer, s, 18, 202, 460, 136 + extra)
+    place(mixer, s, PADDING, 202, main, 136 + extra)
     mixer:SetPalette(false)
     mixer:SetWangs(false)
     mixer:SetAlphaBar(false)
@@ -686,7 +771,7 @@ local function editor(self, canvas, y, group)
         selected = Color(tonumber(r, 16) or 0, tonumber(g, 16) or 0, tonumber(b, 16) or 0)
         setColor(selected)
     end
-    local code = field(self, box, 490, 202, 196, t.Hex, 7, 4, changed, save)
+    local code = field(self, box, right, 202, side, t.Hex, 7, 4, changed, save)
     local function preview(color)
         updating, invalid = true, false
         code:SetText(hex(color))
@@ -710,15 +795,16 @@ local function editor(self, canvas, y, group)
     else
         randomize()
     end
-    local swatch = panel(box, s, 490, 254, 196, group and 84 or 32 + extra)
+    local swatch = panel(box, s, right, 254, side, group and 84 or 32 + extra)
     swatch.Paint = function(_, w, h)
-        draw.RoundedBox(6 * s, 0, 0, w, h, selected or initial)
+        rect(selected or initial, 0, 0, w, h)
     end
-    if not group then button(self, box, 490, 294 + extra, 196, 44, t.Random, icons.random, randomize) end
-    button(self, box, 18, 356 + extra, group and 176 or 668, 44, group and t.Save or t.Submit,
+    if not group then button(self, box, right, 294 + extra, side, 44, t.Random, icons.random, randomize) end
+    local actionWidth = group and group.Locked and (inner - GAP) / 2 or inner
+    button(self, box, PADDING, 356 + extra, actionWidth, 44, group and t.Save or t.Submit,
         group and icons.save or icons.create, save, "primary")
     if group and group.Locked then
-        button(self, box, 204, 356, 204, 44, t.Unlock, icons.open, function()
+        button(self, box, PADDING + actionWidth + GAP, 356, actionWidth, 44, t.Unlock, icons.open, function()
             confirm(self, "open", group.Name)
         end, "danger")
     end
@@ -727,8 +813,9 @@ end
 local function manage(self, page, group, scroll)
     local t, s, c = self.Text, self.Scale, self.Colors
     local canvas = scrollPanel(self, page)
-    page.Paint = function()
-        caption(group and t.Personal or t.Title, self.Fonts.Title, 20 * s, 36 * s, BW.Config.Palette.White)
+    page.Paint = function(_, w)
+        toolbar(self, w)
+        caption(group and t.Personal or t.Title, self.Fonts.Title, PADDING * s, 31 * s, BW.Config.Palette.White)
     end
     if not group then
         editor(self, canvas, 0)
@@ -739,48 +826,56 @@ local function manage(self, page, group, scroll)
     local summary = string.Interpolate(t.Summary, {
         members = capacity(self, group), access = accessLabel(self, group)
     })
+    local split = leader and self.ContentWidth >= 1424
+    local width = split and (self.ContentWidth - GAP) / 2 or self.ContentWidth
+    local inner = width - 2 * PADDING
+    local half = (inner - GAP) / 2
+    local right = PADDING + half + GAP
     local settingsHeight = 210
-    local hero = section(self, canvas, 0, settingsHeight, fit(group.Label, self.Fonts.Name, 660 * s),
-        fit(summary, self.Fonts.Small, 662 * s), group.Color)
-    button(self, hero, 18, 60, 154, 38, t.Leave, icons.leave, function() confirm(self, "leave", group.Name) end)
+    local hero = section(self, canvas, 0, settingsHeight, fit(group.Label, self.Fonts.Name, inner * s),
+        fit(summary, self.Fonts.Small, inner * s), group.Color, width)
+    button(self, hero, PADDING, 60, half, 38, t.Leave, icons.leave, function() confirm(self, "leave", group.Name) end)
     if leader then
-        button(self, hero, 182, 60, 178, 38, t.Disband, icons.disband, function()
+        button(self, hero, right, 60, half, 38, t.Disband, icons.disband, function()
             confirm(self, "disband", group.Name)
         end, "danger")
     else
-        local note = panel(hero, s, 190, 60, 266, 38)
-        local hint = fit(t.LeaderOnly, self.Fonts.Small, 266 * s)
+        local note = panel(hero, s, right, 60, half, 38)
+        local hint = fit(t.LeaderOnly, self.Fonts.Small, half * s)
         if hint ~= t.LeaderOnly then note:SetTooltip(t.LeaderOnly) end
         note.Paint = function(_, _, h) caption(hint, self.Fonts.Small, 0, h / 2, c.Muted) end
     end
+    local cell = (inner - 2 * GAP) / 3
+    local middle, last = PADDING + cell + GAP, PADDING + 2 * (cell + GAP)
     local function damage(x, title, key, enabled)
         local value = string.Interpolate(t.Toggle, { label = title, state = enabled and t.Yes or t.No })
-        button(self, hero, x, 114, 214, 34, value, icons[key], leader and function()
+        button(self, hero, x, 114, cell, 34, value, icons[key], leader and function()
             submit(self, "damage", key, enabled and "off" or "on")
-        end, enabled and "primary" or nil)
+        end, enabled and "enabled" or nil)
     end
-    damage(18, t.Players, "players", group.PlayerDamage)
-    damage(242, t.Objects, "objects", group.ObjectDamage)
-    local function preference(x, y, width, title, image, key, hint)
+    damage(PADDING, t.Players, "players", group.PlayerDamage)
+    damage(middle, t.Objects, "objects", group.ObjectDamage)
+    local function preference(x, y, title, image, key, hint)
         local setting = GetConVar(key)
         if not setting then return end
         local on = string.Interpolate(t.Toggle, { label = title, state = t.Yes })
         local off = string.Interpolate(t.Toggle, { label = title, state = t.No })
-        local btn = button(self, hero, x, y, width, 34, function() return setting:GetBool() and on or off end, image,
+        local btn = button(self, hero, x, y, cell, 34, function() return setting:GetBool() and on or off end, image,
             function() setting:SetBool(not setting:GetBool()) end,
-            function() return setting:GetBool() and "primary" or "neutral" end)
+            function() return setting:GetBool() and "enabled" or "neutral" end)
         if hint then btn:SetTooltip(hint) end
     end
-    preference(466, 114, 220, t.Highlight, icons.highlight, "bw_faction_highlight")
-    preference(18, 158, 214, t.Nametags, icons.nametags, "bw_faction_nametags")
-    preference(242, 158, 214, t.ThroughWalls, icons.walls, "bw_faction_through_walls", BW.Config.Text.Factions.ThroughWallsHelp)
-    preference(466, 158, 220, t.Allies, icons.allies, "bw_faction_hud")
+    preference(last, 114, t.Highlight, icons.highlight, "bw_faction_highlight")
+    preference(PADDING, 158, t.Nametags, icons.nametags, "bw_faction_nametags")
+    preference(middle, 158, t.ThroughWalls, icons.walls, "bw_faction_through_walls", BW.Config.Text.Factions.ThroughWallsHelp)
+    preference(last, 158, t.Allies, icons.allies, "bw_faction_hud")
     local members = sortedMembers(group)
-    local rosterY = settingsHeight + 10
+    local rosterY = settingsHeight + GAP
     local height = 68 + memberHeight(group, members)
-    local people = section(self, canvas, rosterY, height, t.Roster, string.Interpolate(t.Members, { count = #members }))
+    local people = section(self, canvas, rosterY, height, t.Roster,
+        string.Interpolate(t.Members, { count = #members }), nil, width)
     rows(self, people, 58, group, members)
-    if leader then editor(self, canvas, rosterY + height + 10, group) end
+    if leader then editor(self, canvas, split and 0 or rosterY + height + GAP, group, split and width + GAP or nil) end
     self.List:InvalidateLayout(true)
     self.List:GetVBar():SetScroll(scroll)
 end
@@ -801,11 +896,17 @@ local function rebuild(self)
     if self.Mine and self.WasMine and self.Current == group and IsValid(self.Page) then return end
     self.Current, self.WasMine = group, self.Mine
     local scroll = not self.ResetScroll and IsValid(self.List) and self.List:GetVBar():GetScroll() or 0
+    local caret = IsValid(self.Search) and self.Search:HasFocus() and self.Search:GetCaretPos()
+    self.Search = nil
     self.ResetScroll = false
     if IsValid(self.Page) then self.Page:Remove() end
     local page = panel(self, self.Scale, 0, 0, self:GetWide() / self.Scale, self:GetTall() / self.Scale)
     self.Page = page
     if self.Mine then manage(self, page, group, scroll) else roster(self, page, scroll) end
+    if caret and self.Search and not IsValid(self.Dialog) then
+        self.Search:RequestFocus()
+        self.Search:SetCaretPos(caret)
+    end
 end
 
 --- The remaining methods belong to the registered faction page.
@@ -814,7 +915,7 @@ end
 --- Initializes state shared by the two faction sections. Client only. Returns nothing.
 function PANEL:Init()
     self.Text, self.Colors = BW.Config.Text.Factions.Menu, BW.Config.Colors.Menu
-    self.Expanded, self.Filter = {}, "all"
+    self.Expanded, self.Filter, self.Query = {}, "all", ""
     self.NextAction, self.Context = 0, -1
     self:SetPaintBackgroundEnabled(false)
 end
@@ -824,6 +925,7 @@ end
 ---@param mine boolean # True for management, false for the faction browser.
 function PANEL:Activate(window, mine)
     self.Window, self.Scale, self.Fonts = window, window.Scale, window.Fonts
+    self.ContentWidth = self:GetWide() / self.Scale - 2 * PADDING
     self.Mine, self.Problem, self.ResetScroll = mine, nil, true
     rebuild(self)
 end
@@ -859,7 +961,7 @@ end
 ---@param _ number # Available content width in pixels.
 ---@param h number # Available content height in pixels.
 function PANEL:Paint(_, h)
-    if not IsValid(self.Dialog) then feedback(self, 20 * self.Scale, h - 19 * self.Scale) end
+    if not IsValid(self.Dialog) then feedback(self, PADDING * self.Scale, h - 19 * self.Scale) end
 end
 
 --- Coalesces incoming snapshots and handles pending requests. Client only. Returns nothing.

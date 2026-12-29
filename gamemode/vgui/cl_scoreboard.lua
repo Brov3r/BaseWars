@@ -467,7 +467,7 @@ end
 function PANEL:Paint(w, h)
     if not self.Fonts then return true end
     local t, white = BW.Config.Text.Scoreboard, BW.Config.Palette.White
-    fill(BW.Config.Colors.Scoreboard.Backdrop, w, h)
+    ui.Backdrop(w, h)
     caption(self.Title, self.TitleFont, w / 2, h * 0.153, white, TEXT_ALIGN_CENTER)
     columns(self, self.Left, self.Top - 18 * self.Fonts.Scale, t)
     caption(self.Count, self.Fonts.Body, w / 2, h * 0.91, white, TEXT_ALIGN_CENTER)
