@@ -760,6 +760,17 @@ BW.Config = {
         }
     },
 
+    --- Blocks incoming damage after spawn. Each enabled condition also excludes players
+    --- who already meet it at spawn. Spectators never receive protection.
+    SpawnProtection = {
+        Enabled = true,
+        Duration = 0, -- Maximum seconds from spawn. Zero keeps protection until a condition ends it or the player dies.
+        Material = "models/props_combine/com_shield001a", -- Empty string hides the effect without disabling protection.
+        EndOnWeapon = true,   -- Ignore the initial loadout, including role weapons.
+        EndOnFaction = true,  -- End protection on joining a faction.
+        EndOnPurchase = true  -- Includes live shop items acquired through ownership transfers.
+    },
+
     --- Exposes BaseWars ownership and permission checks to CPPI addons independently of PropProtection.
     --- The built-in adapter never replaces an existing provider.
     CPPI = {
