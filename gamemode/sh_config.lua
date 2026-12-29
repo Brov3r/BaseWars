@@ -34,6 +34,52 @@ BW.Config = {
             PropIndestructible = "{model}\nHP: ∞"
         },
 
+        --- Card captions and private purchase feedback for the Q menu shop.
+        Shop = {
+            Price = "{currency}{amount}",
+            Compact = "{amount}{suffix}",
+            Fraction = "{whole}.{fraction}",
+            Exponent = "{amount}e{exponent}",
+            --- Short scales starting with thousands. Larger amounts use scientific notation.
+            Suffixes = { "K", "M", "B", "T" },
+            Level = "LVL {level}",
+            Role = "{role}+",
+            Requirements = "{level} · {role}",
+            NeedLevel = "{item} requires level {level} or higher.",
+            NeedRole = "{item} requires the {role} role or higher.",
+            NeedBoth = "{item} requires level {level}+ and the {role} role or higher.",
+            LimitReached = "{item} limit reached ({limit}). Remove one before buying another.",
+            Tooltip = "{item}\n{price}\nLevel: {level}{role}{limit}",
+            TooltipPrice = "Price: {currency}{amount}",
+            TooltipRole = "\nRole: {role}",
+            TooltipLimit = "\nMax: {limit}",
+            Unavailable = "You cannot buy this item right now.",
+            NoSpace = "Aim at an open spot in front of you.",
+            Purchased = "Bought {item} for {currency}{amount}.",
+
+            --- Full minimum role names for tooltips and purchase errors.
+            Roles = {
+                user = "User", vip = "VIP", moderator = "Moderator", admin = "Admin", superadmin = "Superadmin",
+                elite = "Elite"
+            },
+
+            --- Shorten only the role names that would crowd a model preview.
+            CardRoles = { moderator = "Mod", superadmin = "S.Admin" },
+
+            --- Section headings keyed by the category IDs in Shop.Categories.
+            Categories = {
+                storage = "Storage",
+                electronics = "Electronics"
+            },
+
+            --- Short product names for cards and purchase confirmations.
+            Items = {
+                box = "Box", case = "Case", crate = "Crate", trunk = "Trunk", cabinet = "Cabinet",
+                keyboard = "Keyboard", radio = "Radio", monitor = "Monitor", receiver = "Receiver", register = "Register",
+                tv = "TV"
+            }
+        },
+
         --- Labels, permission hints and confirmation prompts in the Utilities prop protection panel.
         PropProtection = {
             Category = "Prop Protection",
@@ -474,6 +520,8 @@ BW.Config = {
         --- access to exact group names. Cooldown = 0 keeps only MinInterval. Use MinArgs and MaxArgs to
         --- restrict the argument count, e.g. MinArgs = 1, MaxArgs = 1 for exactly one argument.
         Options = {
+            --- Accept only the catalog ID. Chat and Q menu purchases share the same cooldown.
+            buy = { Cooldown = 0.5, MinArgs = 1, MaxArgs = 1 },
             --- One limit covers every faction action, including password attempts.
             faction = { Cooldown = 1, MaxArgs = 4 },
             --- Local outline preference, independent of the leader's settings.
@@ -487,7 +535,7 @@ BW.Config = {
         }
     },
 
-    --- Shared controls and audio feedback for all client menu sections.
+    --- Shared menu controls and audio feedback. The shop also uses SuccessSound after payment.
     --- Sound paths are relative to sound/. Set any path to "" to mute that cue.
     Menu = {
         Key = KEY_F4, -- KEY_NONE disables the shortcut.
@@ -848,6 +896,44 @@ BW.Config = {
         }
     },
 
+    --- Physical test products for the Q menu. SpawnMenu.Tabs.shop controls purchase access too.
+    Shop = {
+        Distance = 128, -- Maximum reach in Source units from the buyer's eyes.
+
+        --- Sections and items appear in list order. IDs must be unique across the shop.
+        --- Prices are positive whole currency units. Quote values above 9007199254740991 for exact arithmetic.
+        --- Level and Role are inclusive minimums. Limit caps live copies per owner for that ID.
+        --- Omit Limit to apply only the normal Sandbox prop limit.
+        Categories = {
+            --- At the starting balance the first three products show all three price colors.
+            {
+                ID = "storage",
+                --- Test prices, a level gate and a role gate independently.
+                Items = {
+                    { ID = "box", Model = "models/props_junk/cardboard_box001a.mdl", Price = 100 },
+                    { ID = "case", Model = "models/props_c17/suitcase001a.mdl", Price = 1500, Limit = 1 },
+                    { ID = "crate", Model = "models/props_junk/wood_crate001a.mdl", Price = 10000 },
+                    { ID = "trunk", Model = "models/props_junk/wood_crate002a.mdl", Price = 400, Level = 5 },
+                    { ID = "cabinet", Model = "models/props_lab/box01a.mdl", Price = 2000, Role = "vip" }
+                }
+            },
+            --- Higher roles can buy items from every parent in their chain.
+            {
+                ID = "electronics",
+                --- Include the exact tenfold threshold and an item requiring both level and role.
+                Items = {
+                    { ID = "keyboard", Model = "models/props_c17/computer01_keyboard.mdl", Price = 500, Limit = 2 },
+                    { ID = "radio", Model = "models/props_lab/citizenradio.mdl", Price = 1250, Role = "moderator" },
+                    { ID = "monitor", Model = "models/props_lab/monitor01a.mdl", Price = 100000, Role = "admin" },
+                    { ID = "receiver", Model = "models/props_lab/reciever01a.mdl", Price = 1200000, Role = "superadmin" },
+                    { ID = "register", Model = "models/props_c17/cashregister01a.mdl", Price = 2500, Level = 10, Role = "vip", Limit = 1 },
+                    --- Elite is intentionally absent from the hierarchy so even the host sees the role lock.
+                    { ID = "tv", Model = "models/props_c17/tv_monitor01.mdl", Price = 1000, Role = "elite" }
+                }
+            }
+        }
+    },
+
     --- Defines the cost of each level. The profile's Level field sets the playable range.
     Progression = {
         --- Returns the experience needed for one transition. Shared.
@@ -859,11 +945,15 @@ BW.Config = {
     },
 
     --- Role keys must match GetUserGroup() exactly. Omitted settings inherit the shared defaults.
+    --- Inherits names the parent for minimum shop role checks only. Omit it for the root.
+    --- Per-group permissions, loadouts and payday bonuses remain independent.
     --- PrefixIcon sets the chat and scoreboard badge using a built-in Silk path such as "icon16/star.png".
     --- Missing badges fall back to the user role. The scoreboard gives bots a computer icon.
     --- Prefix is optional chat text. PrefixColor accepts Color(255, 160, 70) or a key in Palette, then Colors.Menu.
     --- Nicknames use the team color regardless of the role.
     --- ExtraWeapons adds classes to Loadout.Weapons on spawn, e.g. { "weapon_pistol" }.
+    --- SpawnMenu overrides individual defaults, e.g. Tabs = { spawnlists = true, props = false } or
+    --- Tools = { light = true, remover = false }. Set either list to true for all or false for none.
     --- DeathDrops overrides Economy.DeathDrops. Set Weapons or Money to false to disable that
     --- pickup, or use MoneyPercent = 15 to drop 15% of the balance. Respawn equipment is unchanged.
     --- Payday multiplies Money, Karma and Exp independently. Use 0 to disable a reward,
@@ -879,23 +969,44 @@ BW.Config = {
             DeathDrops = {}
         },
 
-        --- Superadmins keep the standard rewards and can receive extra tools.
-        ["superadmin"] = {
-            PrefixIcon = "icon16/shield.png",
-            Prefix = "[Owner]",
-            PrefixColor = Color(150, 225, 60),
-            ExtraWeapons = {},
-            DeathDrops = {}
-        },
-
         --- VIPs receive a cash bonus on payday.
         ["vip"] = {
+            Inherits = "user",
             PrefixIcon = "icon16/star.png",
             Prefix = "[VIP]",
             PrefixColor = "Gold",
             ExtraWeapons = {},
             DeathDrops = {},
             Payday = { Money = 1.2, Karma = 1, Exp = 1 }
+        },
+
+        --- Moderators can buy VIP products at the standard payday rate.
+        ["moderator"] = {
+            Inherits = "vip",
+            PrefixIcon = "icon16/user_green.png"
+        },
+
+        --- Admins have access to moderator products and their own tier.
+        ["admin"] = {
+            Inherits = "moderator",
+            PrefixIcon = "icon16/user_red.png"
+        },
+
+        --- Superadmins keep the standard rewards and can receive extra tools.
+        ["superadmin"] = {
+            Inherits = "admin",
+            PrefixIcon = "icon16/shield.png",
+            Prefix = "[Owner]",
+            PrefixColor = Color(150, 225, 60),
+            ExtraWeapons = {},
+            --- Empty lists keep the shared restrictions until this role explicitly overrides them.
+            SpawnMenu = {
+                --- Set spawnlists = true here to grant the full Sandbox model browser and unrestricted props.
+                Tabs = {},
+                --- Grant or deny individual Tool Gun modes for this role.
+                Tools = {}
+            },
+            DeathDrops = {}
         }
     },
 
@@ -1475,6 +1586,16 @@ BW.Config = {
         Success = Color(99, 222, 154),
         Warning = Color(255, 196, 89),
         Error = Color(255, 107, 107),
+
+        --- Separate neutral product cards from the Derma category background. Overlays keep the model visible.
+        Shop = {
+            Card = Color(179, 182, 186),
+            Outline = Color(115, 119, 124),
+            Hover = Color(255, 255, 255, 55),
+            LockedAlpha = 45, -- A light gray veil keeps locked previews recognizable.
+            TintAlpha = 110, -- Tint the card only when the level and role requirements are met.
+            PriceAlpha = 112 -- Blend the status color over a dark base to contrast with white prices.
+        },
 
         --- Use translucent graphite cards and a subtle inset behind the highlighted weapon.
         WeaponSelector = {
