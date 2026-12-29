@@ -8,9 +8,10 @@ MODULE.Name = "Chat Settings"
 MODULE.Author = "Brov3r"
 
 -- Width and height use physical pixels. Their limits come from the current viewport.
+local widthField = { key = "Width", name = "widthpx", step = 1, unit = "Pixels" }
+local heightField = { key = "Height", step = 1, unit = "Pixels" }
 local fields = {
-    { key = "Width", name = "widthpx", step = 1, unit = "Pixels" },
-    { key = "Height", step = 1, unit = "Pixels" },
+    widthField, heightField,
     { key = "FontSize", min = 12, max = 28, step = 1, unit = "Pixels" },
     { key = "Weight", min = 300, max = 800, step = 100 },
     { key = "Spacing", min = 0, max = 16, step = 1, unit = "Pixels" },
@@ -20,11 +21,14 @@ local fields = {
 }
 local variants = { [0] = "SmallBody", [1] = "Body", [2] = "LargeBody" }
 local oldWidth, oldLines, oldFont
+local positionX, positionY
 
 --- Registers archived, non-userinfo convars. Client only. Returns nothing.
 function MODULE:Init()
     self.Fields = fields
     local text = BW.Config.Text.ChatBox.Settings
+    positionX = CreateClientConVar("bw_chat_pos_x", "-1", true, false, text.PositionX, -1, 1)
+    positionY = CreateClientConVar("bw_chat_pos_y", "-1", true, false, text.PositionY, -1, 1)
     oldWidth = CreateClientConVar("bw_chat_width", "-1", true, false, text.Width, -1, 960)
     oldLines = CreateClientConVar("bw_chat_lines", "-1", true, false, text.Lines, -1, 30)
     oldFont = CreateClientConVar("bw_chat_font", "-1", true, false, text.FontSize, -1, 2)
@@ -49,6 +53,7 @@ function MODULE:Read(scale, defaults)
         body = styles[variants[oldFont:GetInt()] or "Body"]
     end
     local values = {
+        PositionX = defaults and -1 or positionX:GetFloat(), PositionY = defaults and -1 or positionY:GetFloat(),
         Width = math.Round(width * scale), Lines = lines, LegacyStep = math.Round((body.Size + 6) * scale),
         FontSize = body.Size, Weight = body.Weight, Spacing = 6, DisplayTime = cfg.DisplayTime,
         Opacity = math.Round(BW.Config.Colors.ChatBox.Panel.a * 100 / 255),
@@ -66,6 +71,22 @@ function MODULE:Read(scale, defaults)
         end
     end
     return values
+end
+
+--- Archives a completed drag independently of the settings dialog. Client only. Returns nothing.
+---@param x? number # Fraction of available horizontal travel from 0 to 1, omitted for automatic placement.
+---@param y? number # Fraction of available vertical travel from 0 to 1, omitted for automatic placement.
+function MODULE:SavePosition(x, y)
+    positionX:SetFloat(x or -1)
+    positionY:SetFloat(y or -1)
+end
+
+--- Saves the dimensions needed to restore the resize preview. Client only. Returns nothing.
+---@param width? integer # Fitted width in pixels, omitted to keep the current width preference.
+---@param height? integer # Fitted height in pixels, omitted to keep the current height preference.
+function MODULE:SaveSize(width, height)
+    if width then widthField.var:SetInt(width) end
+    if height then heightField.var:SetInt(height) end
 end
 
 --- Commits the draft and retires the old presets only on Apply. Client only. Returns nothing.

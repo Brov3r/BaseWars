@@ -3,7 +3,8 @@
 ---@field HistoryPos integer # Current history index or zero for a fresh draft.
 ---@field m_bLoseFocusOnClickAway boolean # Derma's default click-away behavior, disabled while browsing messages.
 
----@class BWChatBox : EditablePanel # Popup input and channel controls above the local player's vitals.
+---@class BWChatBox : EditablePanel # Movable chat window shared by the editor and passive message feed.
+---@field FinishDrag fun(cancelResize?: boolean) # Releases mouse capture and discards an unfinished resize when closing.
 ---@field Log BWChatLog # History shared with the passive HUD feed.
 ---@field Entry BWChatEntry # Text editor used to submit chat and commands.
 ---@field Sent table<boolean, string[]> # Separate input histories for public and team chat.
@@ -11,7 +12,7 @@
 ---@field Matcher BWChatMentions # Current client nickname matcher.
 ---@field Options table # Numeric preferences resolved at layout time.
 ---@field Defaults table # Reset values fitted to the current screen before opening the dialog.
----@field Limits table # Width and height ranges in physical pixels for the settings sliders.
+---@field Limits table # Width and height ranges in pixels shared by the resize grips and settings sliders.
 ---@field Background Color # Private copy of the chat background at the chosen opacity.
 ---@field Suggestions BWChatSuggestions # List of matching players or commands above the input.
 ---@field Dialog? BWChatSettingsDialog # Settings popup while editing archived preferences.
@@ -100,6 +101,110 @@ local function iconButton(self, parent, image, hint, click, rightRadius)
     end
     button.DoClick = click
     return button
+end
+
+-- Keep the opposite edge fixed even when the cursor moves past a size limit.
+local function resizeAxis(origin, size, delta, direction, limits, screen)
+    if direction == 0 then return origin, size end
+    local available = direction < 0 and origin + size or screen - origin
+    local length = math.Clamp(size + direction * delta, limits.min, math.min(limits.max, available))
+    return direction < 0 and origin + size - length or origin, length
+end
+
+local function setupWindow(self, client, defaultX, defaultY, footerSize)
+    local cfg, s = self.Options, self.Style.Scale
+    local w, h = self:GetWide(), self:GetTall()
+    local screenW, screenH = ScrW(), ScrH()
+    -- Store fractions of the free space so the window stays on screen after resizing.
+    local maxX, maxY = screenW - w, screenH - h
+    self:SetPos(cfg.PositionX >= 0 and round(cfg.PositionX * maxX) or defaultX,
+        cfg.PositionY >= 0 and round(cfg.PositionY * maxY) or defaultY)
+    local active, startX, startY, grabX, grabY, dirX, dirY
+    local x, y, width, height
+    self.FinishDrag = function(cancelResize)
+        if not active then return end
+        local grip = active
+        active = nil
+        grip:MouseCapture(false)
+        local resized = width ~= w or height ~= h
+        if resized and cancelResize then return end
+        if not resized and x == startX and y == startY then return end
+        cfg.PositionX = x / math.max(1, screenW - width)
+        cfg.PositionY = y / math.max(1, screenH - height)
+        client.settings:SavePosition(cfg.PositionX, cfg.PositionY)
+        if resized then
+            -- Wrapping shortcuts onto another row would change automatic height after a horizontal drag.
+            local keepHeight = height ~= h or footerSize(width) ~= footerSize(w)
+            client.settings:SaveSize(width ~= w and width or nil, keepHeight and height or nil)
+            client.rebuild()
+        end
+    end
+    local function move(grip)
+        if grip ~= active then return end
+        if not input.IsMouseDown(MOUSE_LEFT) then return self.FinishDrag() end
+        local mx, my = input.GetCursorPos()
+        local dx, dy = mx - grabX, my - grabY
+        if dirX == 0 and dirY == 0 then
+            x, y = math.Clamp(startX + dx, 0, maxX), math.Clamp(startY + dy, 0, maxY)
+            self:SetPos(x, y)
+            return
+        end
+        x, width = resizeAxis(startX, w, dx, dirX, self.Limits.Width, screenW)
+        y, height = resizeAxis(startY, h, dy, dirY, self.Limits.Height, screenH)
+    end
+    local function release(grip, button)
+        if grip ~= active or button ~= MOUSE_LEFT then return end
+        self.Entry:RequestFocus()
+        self.FinishDrag()
+    end
+    local function handle(cursor, horizontal, vertical, left, top, wide, tall)
+        local grip = vgui.Create("DPanel", self)
+        grip:SetPos(left, top)
+        grip:SetSize(wide, tall)
+        grip:SetPaintBackground(false)
+        grip:SetCursor(cursor)
+        grip:SetKeyboardInputEnabled(false)
+        if horizontal ~= 0 or vertical ~= 0 then grip:SetZPos(2) end
+        grip.OnMousePressed = function(_, button)
+            if button ~= MOUSE_LEFT or active then return end
+            active, dirX, dirY = grip, horizontal, vertical
+            startX, startY = self:GetPos()
+            grabX, grabY = input.GetCursorPos()
+            x, y, width, height = startX, startY, w, h
+            grip:MouseCapture(true)
+        end
+        grip.OnCursorMoved, grip.OnMouseReleased = move, release
+        return grip
+    end
+
+    local edge, corner = round(5 * s), round(10 * s)
+    handle("sizeall", 0, 0, 0, 0, w, round(36 * s))
+    handle("sizewe", -1, 0, 0, corner, edge, h - 2 * corner)
+    handle("sizewe", 1, 0, w - edge, corner, edge, h - 2 * corner)
+    handle("sizens", 0, -1, corner, 0, w - 2 * corner, edge)
+    handle("sizens", 0, 1, corner, h - edge, w - 2 * corner, edge)
+    handle("sizenwse", -1, -1, 0, 0, corner, corner)
+    handle("sizenesw", 1, -1, w - corner, 0, corner, corner)
+    handle("sizenesw", -1, 1, 0, h - corner, corner, corner)
+    local grip = handle("sizenwse", 1, 1, w - corner, h - corner, corner, corner)
+    grip.Paint = function(panel)
+        local colors = BW.Config.Colors
+        surface.SetDrawColor(panel:IsHovered() and colors.Accent or colors.TextMuted)
+        local endAt = corner - round(2 * s)
+        surface.DrawLine(0, endAt, endAt, 0)
+        surface.DrawLine(edge, endAt, endAt, edge)
+    end
+
+    -- Preview the bounds without rewrapping the entire history on each mouse event.
+    self.PaintOver = function()
+        if not active or (dirX == 0 and dirY == 0) then return end
+        local previous = DisableClipping(true)
+        surface.SetDrawColor(BW.Config.Colors.ChatBox.Hover)
+        surface.DrawRect(x - startX, y - startY, width, height)
+        surface.SetDrawColor(BW.Config.Colors.Accent)
+        surface.DrawOutlinedRect(x - startX, y - startY, width, height, round(2 * s))
+        DisableClipping(previous)
+    end
 end
 
 local function setupEntry(self)
@@ -271,7 +376,7 @@ function PANEL:Setup(history, sent, emojis, links, client)
     local step = round((math.max(self.Style.Size, 16) + cfg.Spacing) * s)
     local count = math.max(1, math.floor(available / step))
     self:SetSize(w, h)
-    self:SetPos(margin, math.max(margin, math.min(y, space - h)))
+    setupWindow(self, client, margin, math.max(margin, math.min(y, space - h)), footerSize)
     local log = vgui.Create("BWChatLog", self)
     --- The chat log control is registered before client modules start.
     ---@cast log BWChatLog
@@ -298,6 +403,7 @@ function PANEL:Setup(history, sent, emojis, links, client)
     setupLinks(self, links, cell, columns, client)
     local latest = ui.Button(self)
     self.Latest = latest
+    latest:SetZPos(1)
     latest:SetPos(w - round(164 * s), 0)
     latest:SetSize(round(152 * s), round(34 * s))
     latest.Paint = function(btn, wide, tall)
@@ -382,6 +488,7 @@ end
 --- Releases input and resets the draft without clearing received messages. Client only. Returns nothing.
 function PANEL:CloseChat()
     if not self:IsVisible() then return end
+    self.FinishDrag(true)
     if IsValid(self.Dialog) then self.Dialog:Remove() end
     if IsValid(self.Actions) then self.Actions:Remove() end
     self.Dialog, self.Actions = nil, nil

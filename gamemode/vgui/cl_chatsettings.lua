@@ -158,13 +158,16 @@ function PANEL:Setup(owner, settings, apply)
         return true
     end
     control(card, style, WIDTH - 36, 2, 32, nil, function() self:Dismiss() end)
+    local resetPosition = false
     control(card, style, 12, height - 44, 100, text.Reset, function()
+        resetPosition = true
         for key in pairs(values) do values[key] = owner.Defaults[key] end
         for _, update in ipairs(refresh) do update() end
     end)
     control(card, style, WIDTH - 132, height - 44, 120, text.Apply, function()
         if not IsValid(owner) then return end
         settings:Save(values, owner.Defaults)
+        if resetPosition then settings:SavePosition() end
         self:Dismiss()
         apply()
     end, true)

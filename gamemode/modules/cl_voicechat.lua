@@ -16,7 +16,7 @@ local speakerCount = {}
 local hud
 local sound = Material("icon16/sound.png", "smooth")
 local distances, nearest, labels, overflow = {}, {}, {}, {}
-local visible, more, bottom, width, rowHeight, left
+local visible, more, middle, width, rowHeight, left, listenerFrame
 local round = math.Round
 
 local function showListeners()
@@ -52,14 +52,12 @@ local function refreshListeners(mod)
     if not IsValid(talker) or talker ~= LocalPlayer() or not showListeners() then return end
     local style = hud.style or BW.Loader.Fonts.HUD[1]
     local s, settings = style.Scale, BW.Config.VoiceChat
-    local _, chatTop = chat.GetChatBoxPos()
-    local chatBox = BW.Loader.Modules.chatbox
-    --- The custom log can extend above GMod's native chat position.
-    ---@cast chatBox BWChatModule
-    if chatBox and chatBox.top then chatTop = chatBox.top end
     left, width, rowHeight = round(BW.Config.HUD.Margin * s), round(268 * s), round(22 * s)
-    bottom = math.min(chatTop > 0 and chatTop or ScrH(), ScrH() * 0.58) - left
-    local room = math.floor((bottom - left - 12 * s) / rowHeight) - 1
+    local statusTop = IsValid(hud.avatar) and hud.avatar:GetY()
+        or ScrH() - left - round(BW.Config.HUD.Dimensions.Avatar * s)
+    local bottom = statusTop - round(8 * s)
+    middle = round(ScrH() * 0.5)
+    local room = math.floor((bottom - middle) / rowHeight - 0.5)
     if room < 1 then return end
     local limit = math.min(math.floor(settings.MaxListenerNames), room)
     local total = collect(talker, settings.MaxDist, limit)
@@ -76,12 +74,11 @@ local function listenerText(value, font, x, y, color, offset, align)
     BW.MenuUI.Caption(value, font, x, y, color, align)
 end
 
-local function drawListeners(style)
-    if not visible or not showListeners() then return end
+local function drawListeners()
+    if not visible or listenerFrame ~= FrameNumber() or not showListeners() then return end
+    local style = hud.style or BW.Loader.Fonts.HUD[1]
     local s, colors, text = style.Scale, BW.Config.Colors, BW.Config.Text.HUD
-    local height = (visible + 1) * rowHeight + round(12 * s)
-    local y = round(bottom - height)
-    local x, middle = left + 36 * s, y + 6 * s + rowHeight / 2
+    local x = left + 36 * s
     local offset = hud.shadow or 2
     local iconX, iconY, size = round(left + 12 * s), round(middle - 8 * s), round(16 * s)
     surface.SetMaterial(sound)
@@ -182,9 +179,10 @@ local function refresh(mod)
 end
 
 local function paint()
-    if not visible and #order == 0 then return end
+    -- Draw above VGUI only on frames where the engine allows the HUD.
+    if visible then listenerFrame = FrameNumber() end
+    if #order == 0 then return end
     local style = hud.style or BW.Loader.Fonts.HUD[1]
-    drawListeners(style)
     local enabled = BW.Config.HUD.Enabled and BW.Config.VoiceChat.CustomCards
     local s, dt = style.Scale, RealFrameTime()
     local margin = round(BW.Config.HUD.Margin * s)
@@ -239,6 +237,7 @@ function MODULE:Init()
     self:Hook("PlayerStartVoice", startVoice)
     self:Hook("PlayerEndVoice", endVoice)
     self:Hook("HUDPaint", paint)
+    self:Hook("DrawOverlay", drawListeners)
     self:Timer("Refresh", 0.2, 0, refresh)
 end
 

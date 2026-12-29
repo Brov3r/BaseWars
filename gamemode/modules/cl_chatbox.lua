@@ -1,5 +1,4 @@
 ---@class BWChatModule : BWModule # Routes native chat into a client-only history without changing server delivery.
----@field top? number # Screen Y in pixels reserved for the chat, absent when using the stock chat.
 --- The loader supplies MODULE in this file's private environment.
 ---@diagnostic disable-next-line: undefined-global
 local MODULE = MODULE
@@ -245,7 +244,6 @@ local function rebuild()
         old:Remove()
     end
     window, config = nil, BW.Config
-    MODULE.top = nil
     if not config.ChatBox.Enabled then
         if chat.AddText == addText then chat.AddText = originalAddText end
         return
@@ -261,7 +259,6 @@ local function rebuild()
         transport = transport, matcher = mentions, settings = settings, rebuild = rebuild
     })
     window = panel
-    MODULE.top = panel:GetY()
     if not originalAddText then originalAddText = chat.AddText end
     if chat.AddText == originalAddText then chat.AddText = addText end
     if draft then
@@ -319,8 +316,18 @@ local function playerMessage(_, ply, raw, teamOnly, dead)
     return true
 end
 
+local function refreshPanel()
+    local panel = window
+    if config ~= BW.Config or IsValid(panel) ~= BW.Config.ChatBox.Enabled
+        or (panel and (panel.Setup ~= vgui.GetControlTable("BWChatBox").Setup
+            or panel.Log.Push ~= vgui.GetControlTable("BWChatLog").Push
+            or panel.Suggestions.Setup ~= vgui.GetControlTable("BWChatSuggestions").Setup)) then rebuild() end
+end
+
 local function bind(_, _, name, pressed)
     if not pressed or (name ~= "messagemode" and name ~= "messagemode2") then return end
+    -- The local file watcher can register new VGUI methods after OnReloaded has fired.
+    refreshPanel()
     local panel = activePanel()
     if not panel then return end
     panel:OpenChat(name == "messagemode2")
@@ -384,13 +391,7 @@ function MODULE:Init()
         return false
     end)
     self:Hook("OnScreenSizeChanged", rebuild)
-    self:Hook("OnReloaded", function()
-        local panel = window
-        if config ~= BW.Config or IsValid(panel) ~= BW.Config.ChatBox.Enabled
-            or (panel and (panel.Setup ~= vgui.GetControlTable("BWChatBox").Setup
-                or panel.Log.Push ~= vgui.GetControlTable("BWChatLog").Push
-                or panel.Suggestions.Setup ~= vgui.GetControlTable("BWChatSuggestions").Setup)) then rebuild() end
-    end)
+    self:Hook("OnReloaded", refreshPanel)
 end
 
 --- Restores the previous chat sink and releases any active input. Client only. Returns nothing.

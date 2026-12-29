@@ -18,8 +18,7 @@
 ---@field Offset integer # Number of lines scrolled up from the newest message.
 ---@field Count integer # Number of rows the viewport can display.
 ---@field Step integer # Vertical distance in pixels between adjacent baselines.
----@field StampWidth integer # Width reserved for the clock in pixels, zero when timestamps are hidden.
----@field StampAdvance integer # Width of the clock and its separator in pixels, zero when hidden.
+---@field DigitWidth integer # Widest clock digit in pixels at the current chat scale.
 ---@field Style table # Scaled chat fonts supplied by the loader.
 ---@field Options table # Client display duration, timestamp and animation preferences.
 ---@field CopiedUntil? number # Real time in seconds until the copy confirmation expires.
@@ -48,11 +47,39 @@ local function linkPreview(self, url)
     return prefix .. suffix
 end
 
+local function layoutStamp(self, line, stamp, x, gap)
+    local font, color = self.Style.Detail, BW.Config.Colors.TextMuted
+    local first, spare = #line + 1, 0
+    surface.SetFont(font)
+    for char in stamp:gmatch(utf8.charpattern) do
+        local width = surface.GetTextSize(char)
+        line[#line + 1] = { x = x, text = char, font = font, color = color }
+        if char:match("%d") then spare = spare + self.DigitWidth - width end
+        x = x + width
+    end
+
+    -- Spread the space saved by narrow digits inside the clock so both edges stay fixed.
+    if spare > 0 and #line > first then
+        for i = first + 1, #line do
+            line[i].x = line[i].x + round(spare * (i - first) / (#line - first))
+        end
+        x = x + spare
+    end
+
+    local separator = string.Trim(BW.Config.Text.ChatBox.TimeSeparator)
+    if separator ~= "" then
+        x = x + gap
+        line[#line + 1] = { x = x, text = separator, font = font, color = color }
+        x = x + surface.GetTextSize(separator)
+    end
+    return x + gap
+end
+
 local function layoutMessage(self, message)
     local style, lines = self.Style, self.Lines
-    local gap = round(5 * style.Scale)
-    local marker = message.mentioned and gap or 0
-    local indent = marker + self.IconSize + gap
+    local gap = round(7 * style.Scale)
+    -- Keep the mention gutter clear on every row so mentions do not shift the columns.
+    local indent = gap + self.IconSize + gap
     -- Reserve the track even before overflow so older messages never need to be rewrapped.
     local right = self.Bar:GetX() - gap
     local x, line
@@ -62,25 +89,25 @@ local function layoutMessage(self, message)
         x = indent
     end
     nextLine()
-    line[1] = { x = marker, icon = message.icon }
-    if self.Options.Timestamps == 1 and message.stamp then
-        local color = BW.Config.Colors.TextMuted
-        line[2] = { x = x, text = message.stamp, font = style.Detail, color = color }
-        line[3] = { x = x + self.StampWidth, text = BW.Config.Text.ChatBox.TimeSeparator, font = style.Detail, color = color }
-        x = x + self.StampAdvance
+    line[1] = { x = gap, icon = message.icon }
+    if self.Options.Timestamps == 1 and message.stamp and message.stamp ~= "" then
+        x = layoutStamp(self, line, message.stamp, x, gap)
     end
+    -- Player labels include spaces for the console. Use the same pixel gap up to the speaker here.
+    local header = message.uid ~= nil
     for _, part in ipairs(message.parts) do
         if part.icon then
             if x + self.IconSize > right then nextLine() end
             line[#line + 1] = { x = x, icon = part.icon }
             x = x + self.IconSize + round(2 * style.Scale)
         else
+            local text = header and string.Trim(part.text) or part.text
             local font = part.bold and style.Name or style.Body
             local preview = part.named and linkPreview(self, part.url)
             surface.SetFont(font)
             local run
-            if part.text:match("^%s+$") then x = x + surface.GetTextSize(part.text) end
-            for word in part.text:gmatch("%s*%S+%s*") do
+            if text:match("^%s+$") then x = x + surface.GetTextSize(text) end
+            for word in text:gmatch("%s*%S+%s*") do
                 local width = surface.GetTextSize(word)
                 if x > indent and x + width > right then
                     nextLine()
@@ -104,6 +131,10 @@ local function layoutMessage(self, message)
                     line[#line + 1] = run
                 end
                 x = x + width
+            end
+            if header then
+                if text ~= "" then x = x + gap end
+                header = not part.speaker
             end
         end
     end
@@ -159,20 +190,13 @@ function PANEL:Configure(history, style, count, step, options)
     self.History, self.Style = history, style
     self.Count, self.Step = count, step
     self.IconSize = round(16 * style.Scale)
-    self.StampWidth, self.StampAdvance = 0, 0
+    self.DigitWidth = 0
     if options.Timestamps == 1 then
-        -- Inter has proportional digits. Reserve one column for the widest clock at this scale.
-        local text = BW.Config.Text.ChatBox
-        local sample = os.date(text.TimeFormat)
-        --- Chat uses a formatted clock string. Only the special *t format returns a date table.
-        ---@cast sample string
         surface.SetFont(style.Detail)
         for digit = 0, 9 do
-            local probe = sample:gsub("%d", tostring(digit))
-            local width = surface.GetTextSize(probe)
-            self.StampWidth = math.max(self.StampWidth, width)
+            local width = surface.GetTextSize(tostring(digit))
+            self.DigitWidth = math.max(self.DigitWidth, width)
         end
-        self.StampAdvance = self.StampWidth + surface.GetTextSize(text.TimeSeparator)
     end
     self.Lines, self.Offset = {}, 0
     self.Bar = createBar(self)
