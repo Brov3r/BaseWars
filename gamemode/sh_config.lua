@@ -18,6 +18,14 @@ BW.Config = {
             UnknownSpeaker = "Player #{index}"
         },
 
+        --- Identify unowned objects and keep the last owner's status visible beside a shortened name.
+        EntityInfo = {
+            Owner = "Owner: {name}",
+            World = "World",
+            Offline = "{name} (Offline)",
+            Health = "{health}/{maxHealth}"
+        },
+
         --- Titles and two-line model tooltips for the BaseWars creation tabs in the Q menu.
         SpawnMenu = {
             Props = "Props",
@@ -997,7 +1005,9 @@ BW.Config = {
                 --- Team name in the team's own color.
                 Team = { Size = 20, Weight = 300 },
                 --- Level and karma beside their icons.
-                Stats = { Size = 14, Weight = 900 }
+                Stats = { Size = 14, Weight = 900 },
+                --- Compact owner and durability readouts on world objects.
+                EntityInfo = { Size = 14, Weight = 900 }
             }
         },
 
