@@ -661,6 +661,30 @@ BW.Config = {
         }
     },
 
+    --- Exposes BaseWars ownership and permission checks to CPPI addons independently of PropProtection.
+    --- The built-in adapter never replaces an existing provider.
+    CPPI = {
+        Enabled = true,
+        UseExternal = true -- Use another provider when the adapter is inactive. Without one, use server ownership.
+    },
+
+    --- Protects physical objects and adds the permission list to Q > Utilities.
+    --- Turning this off keeps the existing Tool Gun, faction and combat ownership checks.
+    PropProtection = {
+        Enabled = true,
+        Message = "bw_PropProtection",
+        DisconnectGracePeriod = 300, -- Seconds before abandoned property is removed. Money and weapon cases stay.
+        GhostAlpha = 100, -- Maximum opacity from 0 to 255 while moving props with the Physics Gun.
+        GhostDelay = 3, -- Seconds after release before an unobstructed assembly can become solid again.
+
+        --- Exact GetUserGroup names allowed to view and edit GLOBAL, WORLD and DISCONNECTED.
+        --- Add another trusted role with its exact name, e.g. moderator = true.
+        AdminGroups = {
+            superadmin = true,
+            admin = false
+        }
+    },
+
     --- Defines the cost of each level. The profile's Level field sets the playable range.
     Progression = {
         --- Returns the experience needed for one transition. Shared.
@@ -953,6 +977,20 @@ BW.Config = {
         FadeDist = 150, -- Fade across the last part of MaxDist. Zero gives a hard cutoff.
         FadeSpeed = 10, -- Higher values follow distance changes faster. Zero disables smoothing.
         Scale = 0.15    -- Source units per pixel on the 3D2D canvas.
+    },
+
+    --- Show a camera-facing label at the object's center or above small objects.
+    --- Widths and heights are measured in pixels on the 3D2D canvas.
+    EntityInfo = {
+        Enabled = true,
+        MaxDist = 350,         -- Maximum reach to the visible surface in Source units.
+        Scale = 0.12,          -- Source units per pixel on the 3D2D canvas.
+        BarWidth = 210,        -- Shared width for the owner and health readouts.
+        BarHeight = 5,         -- Thickness of the bar below the text.
+        NickWidth = 85,        -- Space for the nickname beside health.
+        SoloNickWidth = 120,   -- Space for the nickname when health is absent.
+        HoldTime = 2,          -- Seconds to keep the last target visible until another object is selected.
+        FadeTime = 2 / 3       -- Seconds for a full transition at the original rate of 1.5 per second.
     },
 
     --- Shoulder camera settings. Distances and offsets are in Source units.

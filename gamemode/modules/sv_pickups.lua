@@ -10,7 +10,7 @@ local MODULE = MODULE
 
 MODULE.Name = "Pickups"
 MODULE.Author = "Brov3r"
-MODULE.Dependencies = { "database", "bigint", "loadout" }
+MODULE.Dependencies = { "database", "bigint", "loadout", "ownership" }
 
 local tag = "[Pickups]"
 local mins, maxs = Vector(-16, -16, -10), Vector(16, 16, 10)
@@ -41,14 +41,21 @@ end
 --- Requires usable physics before transferring any resources. Server only.
 ---@param class string # Pickup entity registered by the gamemode.
 ---@param position Vector # World position chosen on the server.
+---@param ply Player # Player dropping this pickup. Collection remains open to other players.
 ---@return Entity? pickup # Spawned pickup, or nil if creation or physics initialization failed.
-local function spawnPickup(class, position)
+local function spawnPickup(class, position, ply)
     local pickup = ents.Create(class)
     if IsValid(pickup) then
         pickup:SetPos(position)
         pickup:Spawn()
         if IsValid(pickup) and not pickup:IsMarkedForDeletion() then
-            if IsValid(pickup:GetPhysicsObject()) then return pickup end
+            if IsValid(pickup:GetPhysicsObject()) then
+                local ownership = BW.Loader.Modules.ownership
+                --- The loader resolves ownership before enabling drops.
+                ---@cast ownership BWOwnership
+                ownership:SetObjectOwner(pickup, ply)
+                return pickup
+            end
             pickup:Remove()
         end
     end
@@ -68,7 +75,7 @@ function MODULE:CreateWeapon(ply, weapon, position)
     ---@cast loadout BWLoadout
     if loadout:IsSpawnWeapon(ply, class) then return end
 
-    local case = spawnPickup("spawned_weapon", position)
+    local case = spawnPickup("spawned_weapon", position, ply)
     if not case then return end
     --- The spawned_weapon data table stores one class and its share of reserve ammo.
     ---@cast case BWWeaponCase
@@ -84,7 +91,7 @@ end
 ---@return BWMoneyPickup? pickup # Funded pickup, or nil on creation or debit failure.
 function MODULE:CreateMoney(ply, position, amount, reason)
     if not IsValid(ply) or amount == 0 then return end
-    local money = spawnPickup("spawned_money", position)
+    local money = spawnPickup("spawned_money", position, ply)
     if not money then return end
     --- Only the cash pickup exposes SetAmount and the collection lock.
     ---@cast money BWMoneyPickup

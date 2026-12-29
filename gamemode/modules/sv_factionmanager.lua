@@ -5,7 +5,7 @@ local MODULE = MODULE
 
 MODULE.Name = "Faction Manager"
 MODULE.Author = "Brov3r"
-MODULE.Dependencies = { "factions", "notify", "commands" }
+MODULE.Dependencies = { "factions", "notify", "commands", "ownership" }
 
 ---@type BWFactions # Current public registry used to publish changes after server validation.
 local registry
@@ -548,7 +548,8 @@ local function receiveAction(bits, ply)
     reply(ply, id, problem)
 end
 
-local owners
+---@type BWOwnership # Shared authority for online and disconnected property owners.
+local ownership
 
 local function isPlayer(ent)
     return IsValid(ent) and ent:IsPlayer()
@@ -568,43 +569,12 @@ local function teamChat(_, message, teamOnly, listener, speaker)
     return group ~= nil and group == faction(listener) and speaker:Team() == group.ID and listener:Team() == group.ID
 end
 
-local function recordOwner(_, ply, ent)
-    if not isPlayer(ply) or not IsValid(ent) or ply:IsBot() or not ply:IsFullyAuthenticated() then return end
-    owners[ent] = ply:SteamID64()
-end
-
-local function recordModel(mod, ply, _, ent)
-    recordOwner(mod, ply, ent)
-end
-
--- Prefer an explicit current owner over the original creator after property transfers.
-local function ownerOf(ent)
-    if ent.CPPIGetOwner then
-        local owner = ent:CPPIGetOwner()
-        if isPlayer(owner) then return owner end
-    end
-    local owner = ent:GetOwner()
-    if isPlayer(owner) then return owner end
-    local creator = ent:GetCreator()
-    if isPlayer(creator) then return creator end
-end
-
 --- Finds the online owner of a spawned object without crediting its last physics attacker. Server only.
 ---@param ent Entity # Object whose current ownership takes precedence over its spawn record.
 ---@return Player? owner # Current player owner, or nil when the object or its owner is unavailable.
 function MODULE:GetObjectOwner(ent)
-    if not IsValid(ent) or ent:IsWorld() or ent:IsPlayer() then return end
-    local owner = ownerOf(ent)
-    if owner then return owner end
-    local key = owners and owners[ent]
-    if key then
-        local ply = player.GetBySteamID64(key)
-        if isPlayer(ply) then
-            --- The player check excludes the false result for an offline owner.
-            ---@cast ply Player
-            return ply
-        end
-    end
+    local owner = ownership:GetObjectOwner(ent)
+    return owner
 end
 
 local function responsible(ent)
@@ -616,33 +586,39 @@ local function responsible(ent)
     end
     local attacker = ent:GetPhysicsAttacker()
     if isPlayer(attacker) then return attacker end
-    return ownerOf(ent)
+    local controller = ent:GetOwner()
+    if isPlayer(controller) then return controller end
+    return ownership:GetObjectOwner(ent)
 end
 
 -- Only veto allied damage. The normal sandbox rules still decide every other case.
 local function protect(_, target, damage)
     if not BW.Config.Factions.Enabled or not IsValid(target) or target:IsWorld() then return end
     local attacker = responsible(damage:GetAttacker())
-    if not attacker or attacker == target then return end
+    if attacker and not MODULE:CanDamage(attacker, target) then return true end
+end
+
+--- Shares faction damage policy with CPPI without constructing a damage event. Server only.
+---@param attacker Player # Responsible player, including the driver or physics attacker.
+---@param target Entity # Player or object receiving the damage.
+---@return boolean allowed # False only when faction rules protect the target.
+function MODULE:CanDamage(attacker, target)
+    if not BW.Config.Factions.Enabled or attacker == target then return true end
     local group = faction(attacker)
-    if not group then return end
+    if not group then return true end
 
     if target:IsPlayer() then
-        if not group.PlayerDamage and faction(target) == group then return true end
-        return
+        return group.PlayerDamage or faction(target) ~= group
     end
-    if group.ObjectDamage then return end
-    local owner = ownerOf(target)
-    if owner then
-        if owner ~= attacker and faction(owner) == group then return true end
-        return
-    end
-    local key = owners[target]
-    if key and key ~= attacker:SteamID64() and MODULE:OwnerFaction(key) == group then return true end
+    if group.ObjectDamage then return true end
+    local owner, key = ownership:GetObjectOwner(target)
+    if owner then return owner == attacker or faction(owner) ~= group end
+    return not key or self:OwnerFaction(key) ~= group
 end
 
 --- Rebuilds the public roster from private, map-local state after a reload. Server only. Returns nothing.
 function MODULE:Init()
+    ownership = assert(BW.Loader.Modules.ownership)
     local public = assert(BW.Loader.Modules.factions)
     --- The loader restarts this module when the shared faction registry changes.
     ---@cast public BWFactions
@@ -693,17 +669,11 @@ function MODULE:Init()
     self:Timer("Expire", 1, 0, expire)
     self:Timer("Vitals", 0.25, 0, updateVitals)
 
-    self.State.owners = self.State.owners or setmetatable({}, { __mode = "k" })
-    owners = self.State.owners
     self:Hook("PlayerCanSeePlayersChat", teamChat)
     self:Hook("EntityTakeDamage", protect)
-    self:Hook("PlayerSpawnedProp", recordModel)
-    self:Hook("PlayerSpawnedRagdoll", recordModel)
-    self:Hook("PlayerSpawnedSENT", recordOwner)
-    self:Hook("PlayerSpawnedVehicle", recordOwner)
 end
 
---- Releases the action receiver while keeping map-local seats and ownership on refresh. Server only. Returns nothing.
+--- Releases the action receiver while keeping map-local seats on refresh. Server only. Returns nothing.
 function MODULE:Shutdown()
     if not settings then return end
     local key = settings.ActionMessage:lower()
