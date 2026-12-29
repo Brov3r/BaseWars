@@ -18,6 +18,14 @@ BW.Config = {
             UnknownSpeaker = "Player #{index}"
         },
 
+        --- Titles and two-line model tooltips for the BaseWars creation tabs in the Q menu.
+        SpawnMenu = {
+            Props = "Props",
+            Shop = "Shop",
+            PropHealth = "{model}\nHP: {health}",
+            PropIndestructible = "{model}\nHP: ∞"
+        },
+
         --- Localized labels for the player, missing names and deaths without an attacker.
         KillFeed = {
             You = "#basewars.killfeed.you",
@@ -682,6 +690,118 @@ BW.Config = {
         AdminGroups = {
             superadmin = true,
             admin = false
+        }
+    },
+
+    --- Controls damage to physical props independently of ownership permissions.
+    --- Listed models can override Destructible in SpawnMenu.PropModels. Health is set at spawn.
+    PropPhysics = {
+        Destructible = true,
+        DefaultHealth = 100, -- Positive whole HP for models without an explicit value, including shop products.
+        FullDamageWeapon = "bw_weapon_blowtorch", -- Weapon class exempt from bullet and club resistance. Empty disables the exception.
+        DamageChance = 0.2, -- Probability from 0 to 1 that a positive bullet or club hit deals damage.
+        HitDamage = 1 -- Whole HP lost on a successful resisted hit. Other damage types retain their normal damage.
+    },
+
+    --- Limit the Q menu and its corresponding Sandbox actions.
+    --- These defaults also apply to the listen host and groups missing from Roles.
+    SpawnMenu = {
+        --- Exact GetUserGroup names that can see the Sandbox Admin category under Utilities.
+        --- Showing the category does not grant server permissions for Sandbox commands.
+        AdminGroups = {
+            superadmin = true,
+            admin = true
+        },
+
+        --- Only tabs registered through the BaseWars API are visible by default. Roles can override each ID.
+        --- props shows only PropModels. spawnlists opens Sandbox and allows any physical prop, including via console.
+        --- Other stock tabs are weapons, entities, npcs, vehicles, postprocess, saves and dupes.
+        --- Loading a dupe also requires the duplicator tool.
+        --- Spawnlists contain non-prop models too. Enable ragdolls and effects separately if needed.
+        Tabs = {},
+
+        --- Allowed Props tab models in display order. Use lowercase paths with forward slashes.
+        --- Health is the starting and maximum HP of each new copy. Omit it to use PropPhysics.DefaultHealth.
+        --- Add Destructible = false or true to override the global setting for just that model.
+        --- An empty list blocks all physical props for roles without access to Sandbox spawnlists.
+        PropModels = {
+            { Model = "models/props_borealis/borealis_door001a.mdl", Health = 190 },
+            { Model = "models/props_borealis/bluebarrel001.mdl", Health = 65 },
+            { Model = "models/props_c17/oildrum001.mdl", Health = 115 },
+            { Model = "models/props_c17/concrete_barrier001a.mdl", Health = 300 },
+            { Model = "models/props_c17/display_cooler01a.mdl", Health = 120 },
+            { Model = "models/props_c17/fence01a.mdl", Health = 110 },
+            { Model = "models/props_c17/fence03a.mdl", Health = 135 },
+            { Model = "models/props_c17/handrail04_medium.mdl", Health = 95 },
+            { Model = "models/props_c17/door01_left.mdl", Health = 85 },
+            { Model = "models/props_doors/door03_slotted_left.mdl", Health = 90 },
+            { Model = "models/props_c17/door03_left.mdl", Health = 100 },
+            { Model = "models/props_c17/furniturebathtub001a.mdl", Health = 175 },
+            { Model = "models/props_c17/furniturecouch001a.mdl", Health = 70 },
+            { Model = "models/props_c17/furniturecouch002a.mdl", Health = 80 },
+            { Model = "models/props_c17/furnitureshelf001b.mdl", Health = 75 },
+            { Model = "models/props_c17/furnitureshelf001a.mdl", Health = 60 },
+            { Model = "models/props_c17/furniturewashingmachine001a.mdl", Health = 145 },
+            { Model = "models/props/cs_militia/dryer.mdl", Health = 130 },
+            { Model = "models/props_c17/furniturefridge001a.mdl", Health = 165 },
+            { Model = "models/props_c17/furniturestove001a.mdl", Health = 155 },
+            { Model = "models/props_c17/gravestone_coffinpiece001a.mdl", Health = 185 },
+            { Model = "models/props_c17/gravestone_coffinpiece002a.mdl", Health = 170 },
+            { Model = "models/props_junk/plasticcrate01a.mdl", Health = 40 },
+            { Model = "models/props_combine/combine_barricade_short02a.mdl", Health = 280 },
+            { Model = "models/props_c17/furniturechair001a.mdl", Health = 45 },
+            { Model = "models/props_c17/furnituretable002a.mdl", Health = 55 },
+            { Model = "models/props_interiors/vendingmachinesoda01a.mdl", Health = 195 },
+            { Model = "models/props_interiors/vendingmachinesoda01a_door.mdl", Health = 105 },
+            { Model = "models/props_lab/blastdoor001a.mdl", Health = 330 },
+            { Model = "models/props_lab/blastdoor001c.mdl", Health = 350 },
+            { Model = "models/props_lab/blastdoor001b.mdl", Health = 340 },
+            { Model = "models/props_wasteland/kitchen_counter001c.mdl", Health = 125 },
+            { Model = "models/props_wasteland/kitchen_counter001a.mdl", Health = 140 },
+            { Model = "models/props_wasteland/kitchen_shelf001a.mdl", Health = 150 },
+            { Model = "models/props_c17/gravestone002a.mdl", Health = 205 },
+            { Model = "models/props_phx/construct/metal_plate1.mdl", Health = 160 },
+            { Model = "models/props_phx/construct/metal_plate1x2.mdl", Health = 210 },
+            { Model = "models/props_phx/construct/metal_plate2x2.mdl", Health = 260 },
+            { Model = "models/props_phx/construct/metal_plate2x4.mdl", Health = 315 },
+            { Model = "models/props_phx/construct/metal_plate1_tri.mdl", Health = 112 },
+            { Model = "models/props_phx/construct/metal_plate2x2_tri.mdl", Health = 215 },
+            { Model = "models/props_phx/construct/glass/glass_plate1x1.mdl", Health = 25 },
+            { Model = "models/props_phx/construct/windows/window1x1.mdl", Health = 50 },
+            { Model = "models/props_phx/construct/metal_wire1x2.mdl", Health = 78 },
+            { Model = "models/props_phx/construct/metal_angle360.mdl", Health = 225 },
+            { Model = "models/props_phx/construct/metal_dome360.mdl", Health = 250 },
+            { Model = "models/props_phx/construct/metal_tube.mdl", Health = 142 },
+            { Model = "models/props_phx/construct/metal_tubex2.mdl", Health = 200 },
+            { Model = "models/hunter/blocks/cube025x025x025.mdl", Health = 52 },
+            { Model = "models/hunter/blocks/cube025x150x025.mdl", Health = 98 },
+            { Model = "models/hunter/blocks/cube025x2x025.mdl", Health = 118 },
+            { Model = "models/hunter/blocks/cube025x4x025.mdl", Health = 180 },
+            { Model = "models/hunter/blocks/cube1x1x1.mdl", Health = 270 },
+            { Model = "models/hunter/blocks/cube1x2x1.mdl", Health = 310 },
+            { Model = "models/hunter/plates/plate05x1.mdl", Health = 88 },
+            { Model = "models/hunter/plates/plate05x2.mdl", Health = 138 },
+            { Model = "models/hunter/plates/plate1x4.mdl", Health = 240 },
+            { Model = "models/hunter/triangles/1x05x1.mdl", Health = 128 },
+            { Model = "models/hunter/misc/stair1x1.mdl", Health = 220 },
+            { Model = "models/mechanics/solid_steel/i_beam_4.mdl", Health = 245 },
+            { Model = "models/mechanics/solid_steel/steel_beam45_3.mdl", Health = 230 },
+            { Model = "models/mechanics/solid_steel/steel_beam45_8.mdl", Health = 295 },
+            { Model = "models/mechanics/solid_steel/step_beam_32.mdl", Health = 168 },
+            { Model = "models/mechanics/solid_steel/sheetmetal_box90_4.mdl", Health = 265 }
+        },
+
+        --- Use lowercase Tool Gun modes as passed to gmod_tool, including modes from addons.
+        Tools = {
+            weld = true,
+            axis = true,
+            nocollide = true,
+            button = true,
+            lamp = true,
+            remover = true,
+            camera = true,
+            material = true,
+            colour = true
         }
     },
 
