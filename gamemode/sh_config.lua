@@ -26,6 +26,41 @@ BW.Config = {
             PropIndestructible = "{model}\nHP: ∞"
         },
 
+        --- Labels, permission hints and confirmation prompts in the Utilities prop protection panel.
+        PropProtection = {
+            Category = "Prop Protection",
+            Option = "Permissions",
+            Name = "Player",
+            Global = "[GLOBAL]",
+            World = "[WORLD]",
+            Disconnected = "[DISCONNECTED]",
+            GlobalHint = "Everyone can use the checked actions on other players' props.",
+            WorldHint = "Everyone can use the checked actions on world props.",
+            DisconnectedHint = "Access to props while their owners are disconnected.",
+            Friend = "Friend",
+            Physgun = "Physics Gun",
+            Hands = "Pick up by hand (E)",
+            Gravgun = "Gravity Gun",
+            Toolgun = "Tool Gun",
+            Intro = "Choose who can move your props. Granting access adds a friend. Uncheck the star to revoke all personal access.",
+            Groups = "GLOBAL covers other players' props. WORLD covers map props. DISCONNECTED covers props awaiting cleanup.",
+            Hint = "Right-click a player to copy their name or SteamID.",
+            AdminHint = "Right-click a player to copy their details, freeze props or clean up.",
+            CopyName = "Copy name",
+            CopyID = "Copy SteamID",
+            Admin = "Admin options",
+            Freeze = "Freeze props",
+            Remove = "Clean up props",
+            Cleanup = "Clean up disconnected players' props",
+            ConfirmPlayer = "Remove all physical props owned by {player}?",
+            ConfirmCleanup = "Remove all physical props owned by disconnected players?",
+            Confirm = "Remove props",
+            Cancel = "Cancel",
+            Frozen = "Froze {count} props.",
+            Removed = "Removed {count} props.",
+            Failed = "Could not apply the change. Please try again."
+        },
+
         --- Localized labels for the player, missing names and deaths without an attacker.
         KillFeed = {
             You = "#basewars.killfeed.you",
