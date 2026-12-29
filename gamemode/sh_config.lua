@@ -102,14 +102,14 @@ BW.Config = {
             Resume = "Resume",
             Shortcut = "ESC",
             Settings = "Settings",
-            Exit = "Exit",
+            Exit = "Exit"
+        },
 
-            --- Captions for the shortcuts configured in EscapeMenu.Links.
-            Links = {
-                Website = "Website",
-                Discord = "Discord",
-                Donate = "Donate"
-            }
+        --- Shared chat tooltips and Escape menu captions for the shortcuts in BW.Config.Links.
+        Links = {
+            Website = "Website",
+            Discord = "Discord",
+            Donate = "Donate"
         },
 
         --- One random chat advert per interval. Leave the list empty to pause adverts.
@@ -189,13 +189,6 @@ BW.Config = {
                 faction = "<action>   Manage your faction",
                 factionhalo = "Toggle ally outlines",
                 thirdperson = "Toggle third-person view"
-            },
-
-            --- Tooltip names referenced by the Label keys in ChatBox.Links.
-            Links = {
-                Website = "Website",
-                Discord = "Discord",
-                Donate = "Donate"
             }
         },
 
@@ -456,18 +449,18 @@ BW.Config = {
     EscapeMenu = {
         Enabled = true,   -- Set to false to restore Garry's Mod's Escape menu.
         TurnTime = 0.55,  -- Seconds per full camera swing, both on opening and on return. Zero is instant.
-        Distance = 116,   -- Preferred distance in Source units before collision checks.
+        Distance = 116    -- Preferred distance in Source units before collision checks.
+    },
 
-        --- Independent shortcuts below the main actions. Label refers to Text.EscapeMenu.Links.
-        --- Set URL to an http(s) address, leave it empty to dim the button or set Enabled to false to hide it.
-        Links = {
-            --- Server website.
-            { Enabled = true, Label = "Website", Icon = "icon16/world_link.png", URL = "" },
-            --- Community invitation.
-            { Enabled = true, Label = "Discord", Icon = "icon16/comments.png", URL = "" },
-            --- Support page.
-            { Enabled = true, Label = "Donate", Icon = "icon16/coins.png", URL = "" }
-        }
+    --- Chat and the Escape menu display these shortcuts in order. Label refers to Text.Links.
+    --- Use an HTTP or HTTPS URL. Leave it empty to dim the button or set Enabled to false to hide it in both places.
+    Links = {
+        --- Main community website.
+        { Enabled = true, Label = "Website", Icon = "icon16/world_link.png", URL = "https://github.com/Brov3r/BaseWars" },
+        --- Discord invite for this server.
+        { Enabled = true, Label = "Discord", Icon = "icon16/comments.png",   URL = "" },
+        --- Page where players can support the server.
+        { Enabled = true, Label = "Donate",  Icon = "icon16/coins.png",      URL = "" }
     },
 
     --- Schedule public chat adverts from Text.Adverts on the shared game clock.
@@ -497,17 +490,6 @@ BW.Config = {
         FadeTime = 1,                     -- Seconds to fade away. Zero hides expired messages immediately.
         MentionSound = "buttons/blip1.wav", -- Local cue for incoming @mentions. An empty path disables it.
         MentionCooldown = 3,              -- Minimum seconds between cues. Highlighting is never throttled.
-
-        --- Ordered shortcuts under the input. Set URL to an http(s) address or leave it empty to dim the button.
-        --- Copy a row to add a shortcut. Label refers to Text.ChatBox.Links. Set Enabled to false to hide a row.
-        Links = {
-            --- Main community website.
-            { Enabled = true, Label = "Website", Icon = "icon16/world_link.png", URL = "https://github.com/Brov3r/BaseWars" },
-            --- Discord invite for this server.
-            { Enabled = true, Label = "Discord", Icon = "icon16/comments.png",   URL = "" },
-            --- Page where players can support the server.
-            { Enabled = true, Label = "Donate",  Icon = "icon16/coins.png",      URL = "" }
-        },
 
         --- Shortcodes such as :smile: map to built-in Silk names without the icon16/ path or extension.
         --- Unknown shortcodes stay literal in the message.

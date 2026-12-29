@@ -29,8 +29,8 @@ end
 
 local function links()
     local buttons = {}
-    local names = BW.Config.Text.EscapeMenu.Links
-    for _, link in ipairs(BW.Config.EscapeMenu.Links) do
+    local names = BW.Config.Text.Links
+    for _, link in ipairs(BW.Config.Links) do
         local label = names[link.Label]
         if link.Enabled ~= false and label then
             local url = type(link.URL) == "string" and string.Trim(link.URL) or ""

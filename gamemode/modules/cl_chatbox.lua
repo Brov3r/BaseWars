@@ -45,15 +45,15 @@ local function loadIcons()
 end
 
 local function loadLinks()
-    local links, text = {}, config.Text.ChatBox
-    for _, link in ipairs(config.ChatBox.Links) do
-        if link.Enabled ~= false then
+    local links, text = {}, config.Text
+    for _, link in ipairs(config.Links) do
+        local label = text.Links[link.Label]
+        if link.Enabled ~= false and label then
             local url = type(link.URL) == "string" and string.Trim(link.URL) or ""
-            local label = text.Links[link.Label] or url
             local valid = url:match("^https?://[^/?#%s]+") and not url:find("[%s%c]")
             links[#links + 1] = {
                 icon = silk(link.Icon) or silk("icon16/link.png"),
-                hint = valid and label or string.Interpolate(text.LinkUnavailable, { label = label }),
+                hint = valid and label or string.Interpolate(text.ChatBox.LinkUnavailable, { label = label }),
                 url = valid and url or nil
             }
         end
