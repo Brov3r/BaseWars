@@ -914,10 +914,14 @@ BW.Config = {
         Margin = 20,     -- Distance from the screen edges at 1080p.
 
         --- Show occupied weapon slots above the crosshair. The client's hud_fastswitch controls confirmation.
+        --- Sound paths are relative to sound/. Leave either path empty to mute that cue.
         WeaponSelector = {
-            Enabled = true,    -- Disable to leave slot keys and wheel selection to GMod.
-            Duration = 2.5,    -- Seconds to confirm a choice after the last input.
-            FastDuration = 0.8 -- Seconds to show the result of an immediate switch.
+            Enabled = true,     -- Disable to leave slot keys and wheel selection to GMod.
+            Duration = 2.5,     -- Seconds to confirm a choice after the last input.
+            FastDuration = 0.8, -- Seconds to show the result of an immediate switch.
+            SoundVolume = 0.45, -- Local volume for both cues, from 0 to 1.
+            MoveSound = "garrysmod/ui_hover.wav",   -- Highlighting a different weapon.
+            SelectSound = "garrysmod/ui_click.wav"  -- Confirming a choice or switching immediately.
         },
 
         --- Show one card per death in the upper right, including NPC and environmental deaths.

@@ -146,6 +146,13 @@ local function layout(choice, ply)
     end
 end
 
+local function playSound(ply, confirmed)
+    local settings = BW.Config.HUD.WeaponSelector
+    local path = settings[confirmed and "SelectSound" or "MoveSound"]
+    if not path or path == "" or settings.SoundVolume <= 0 then return end
+    ply:EmitSound(path, SNDLVL_NONE, 100, settings.SoundVolume)
+end
+
 local function onBind(_, ply, bind, pressed)
     if not pressed then return end
     -- Give compound binds and the engine's previous-weapon history full control.
@@ -161,7 +168,10 @@ local function onBind(_, ply, bind, pressed)
         menu.closing = true
         menu.expires = now + visibility(now) * BW.Config.HUD.AnimTime
         if menu.fast then return end
-        if bind == "+attack" then input.SelectWeapon(menu.weapon) end
+        if bind == "+attack" then
+            input.SelectWeapon(menu.weapon)
+            playSound(ply, true)
+        end
         return true
     end
 
@@ -184,6 +194,7 @@ local function onBind(_, ply, bind, pressed)
     layout(choice, ply)
     menu = choice
     if fast then input.SelectWeapon(choice.weapon) end
+    if choice.weapon ~= current then playSound(ply, fast) end
     return true
 end
 
