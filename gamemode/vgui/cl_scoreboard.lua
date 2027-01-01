@@ -80,7 +80,13 @@ local function columns(self, x, y, data)
     caption(data.Name, font, x + pos.Name, y, data.NameColor or white)
     caption(data.Faction, font, x + pos.Faction, y, data.FactionColor or white, TEXT_ALIGN_CENTER)
     caption(data.Level, font, x + pos.Level, y, white, TEXT_ALIGN_CENTER)
-    caption(data.Karma, font, x + pos.Karma, y, data.KarmaColor or white, TEXT_ALIGN_CENTER)
+    if data.Wanted then
+        local offset = 9 * self.Fonts.Scale
+        caption(data.Karma, self.Fonts.Detail, x + pos.Karma, y - offset, data.KarmaColor, TEXT_ALIGN_CENTER)
+        caption(data.Wanted, self.Fonts.Detail, x + pos.Karma, y + offset, data.KarmaColor, TEXT_ALIGN_CENTER)
+    else
+        caption(data.Karma, font, x + pos.Karma, y, data.KarmaColor or white, TEXT_ALIGN_CENTER)
+    end
     caption(data.Kills, font, x + pos.Kills, y, white, TEXT_ALIGN_CENTER)
     caption(data.Deaths, font, x + pos.Deaths, y, white, TEXT_ALIGN_CENTER)
     caption(data.Ping, font, x + pos.Ping, y, data.PingColor or white, TEXT_ALIGN_CENTER)
@@ -180,8 +186,20 @@ local function update(self, ply, data)
     local level = ply.GetLevel and ply:GetLevel()
     local karma = ply.GetKarma and ply:GetKarma()
     local loading = BW.Config.Text.HUD.Loading
-    data.Level, data.Karma = tostring(level or loading), tostring(karma or loading)
-    data.KarmaColor = karma and (karma > 0 and colors.Success or karma < 0 and colors.Error) or nil
+    data.Level = tostring(level or loading)
+    if data.karma ~= karma or not data.Karma then
+        local reputation = BW.Loader.Modules.reputation
+        local reward = karma and reputation:Bounty(karma, ply:IsBot())
+        data.karma, data.Karma = karma, tostring(karma or loading)
+        data.KarmaColor = karma and colors.Reputation[reputation:Level(karma).ID] or colors.Text
+        data.Wanted = nil
+        if reward then
+            local width = 168 * self.Fonts.Scale
+            local economy = BW.Config.Economy
+            data.currency, data.amount = economy.Currency, string.Comma(reward.Money, economy.Separator)
+            data.Wanted = fit(string.Interpolate(BW.Config.Text.Reputation.Wanted, data), self.Fonts.Detail, width)
+        end
+    end
     data.Kills, data.Deaths = tostring(ply:Frags()), tostring(ply:Deaths())
     if ply:IsBot() then
         data.Icon = icons.bot

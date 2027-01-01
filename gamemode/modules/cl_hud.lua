@@ -15,7 +15,7 @@ local MODULE = MODULE
 
 MODULE.Name = "HUD"
 MODULE.Author = "Brov3r"
-MODULE.Dependencies = { "playerdata", "bigint" }
+MODULE.Dependencies = { "playerdata", "bigint", "reputation" }
 
 local hidden = {
     CHudHealth = true,
@@ -28,6 +28,7 @@ local levelIcon = Material("icon16/award_star_gold_3.png")
 local karmaUp = Material("icon16/thumb_up.png")
 local karmaDown = Material("icon16/thumb_down.png")
 local karmaNeutral = Material("icon16/heart.png")
+local antiScanIcon = Material("icon16/shield.png", "smooth")
 
 local function pixels(value, scale)
     return math.floor(value * scale + 0.5)
@@ -70,6 +71,15 @@ local function layout(hud)
     hud.healthY = hud.armorY + hud.armorHeight + pixels(4, scale)
     hud.statsY = hud.healthY + hud.healthHeight + pixels(6, scale)
     hud.iconSize, hud.gap = pixels(dim.IconSize, scale), pixels(4, scale)
+    hud.changeHeight = pixels(BW.Config.Fonts.HUD.Styles.Stats.Size, scale) + hud.gap
+    hud.shieldX = margin + math.floor((size - hud.iconSize) / 2)
+    hud.shieldY = top + math.floor((pixels(dim.AvatarExpWidth, scale) - hud.iconSize) / 2)
+    hud.expX = hud.shieldX + math.floor(hud.iconSize / 2)
+    hud.expWidth = 2 * (math.min(hud.expX, hud.x - hud.expX) - hud.gap)
+    hud.helmetHeight = pixels(3, scale)
+    hud.helmetLift = hud.helmetHeight + hud.gap
+    hud.helmetY = hud.armorY - hud.helmetLift
+    hud.segmentStep = (hud.armorWidth + hud.gap) / BW.Config.Supplies.HelmetHits
     hud.shadow, hud.smallShadow = pixels(2, scale), pixels(1, scale)
     hud.ammoX, hud.ammoY = w - margin, h - pixels(90, scale)
     hud.reserveY = hud.ammoY + pixels(32, scale)
@@ -88,6 +98,7 @@ local function layout(hud)
     avatar:SetSize(size, size)
     avatar:SetPos(margin, top)
     avatar:SetBorderWidth(pixels(dim.AvatarExpWidth, scale))
+    avatar:SetShieldBounds(hud.shieldX - margin, hud.shieldY - top, hud.iconSize, pixels(2, scale))
     avatar:InvalidateLayout(true)
 end
 
@@ -121,9 +132,10 @@ local function bar(x, y, width, height, fraction, color)
 end
 
 -- Keep synchronized BigInt strings exact and limit work on very long balances.
-local function formatBalance(hud, value)
+local function formatBalance(hud, value, template)
     local text = BW.Config.Text.HUD
     if value == nil then return text.Loading end
+    template = template or text.Balance
     local economy = BW.Config.Economy
     local big = BW.Loader.Modules.bigint
     --- The loader guarantees the bigint dependency is active before the first frame.
@@ -135,13 +147,106 @@ local function formatBalance(hud, value)
         local first = (#digits - 1) % 3 + 1
         local groups = digits:sub(first + 1):gsub("(%d%d%d)", economy.Separator .. "%1")
         parts.amount = digits:sub(1, first) .. groups
-        local formatted = string.Interpolate(text.Balance, parts)
-        surface.SetFont(hud.style.Money)
+        local formatted = string.Interpolate(template, parts)
+        surface.SetFont(template == text.Balance and hud.style.Money or hud.style.Stats)
         if surface.GetTextSize(formatted) <= hud.available then return formatted end
     end
     parts.first, parts.fraction, parts.exponent = digits:sub(1, 1), digits:sub(2, 4), #digits - 1
     parts.amount = string.Interpolate(text.CompactAmount, parts)
-    return string.Interpolate(text.Balance, parts)
+    return string.Interpolate(template, parts)
+end
+
+local function pushChange(rows, text, color)
+    -- Reuse the oldest row so a burst of rewards cannot grow either HUD queue.
+    local row = table.remove(rows)
+    table.insert(rows, 1, row)
+    row.start, row.text, row.color = RealTime(), text, color
+    rows.count = math.min(rows.count + 1, #rows)
+end
+
+local function drawChanges(hud, rows, x, y, align)
+    if rows.count == 0 then return end
+    local now, alpha = RealTime(), surface.GetAlphaMultiplier()
+    for i = 1, rows.count do
+        local row = rows[i]
+        local progress = (now - row.start) / 1.4
+        if progress >= 1 then
+            rows.count = i - 1
+            break
+        end
+        local rise = pixels(hud.changeHeight, progress * (2 - progress))
+        surface.SetAlphaMultiplier(alpha * math.min(1, (1 - progress) * 3))
+        shadowed(row.text, hud.style.Stats, x, y - i * hud.changeHeight - rise,
+            row.color, hud.smallShadow, align)
+    end
+    surface.SetAlphaMultiplier(alpha)
+end
+
+local function drawBalanceChanges(hud, money, y)
+    -- Compare server snapshots, never the intermediate values of the animated counter.
+    local previous, rows = hud.lastMoney, hud.moneyChanges
+    hud.lastMoney = money
+    if previous == nil or money == nil then
+        rows.count = 0
+        return
+    end
+    if previous ~= money then
+        local big, text = BW.Loader.Modules.bigint, BW.Config.Text.HUD
+        local gain = big.Compare(money, previous) > 0
+        local amount = gain and big.Add(money, previous, true) or big.Add(previous, money, true)
+        pushChange(rows, formatBalance(hud, amount, gain and text.BalanceGain or text.BalanceLoss),
+            gain and BW.Config.Colors.Success or BW.Config.Colors.Error)
+    end
+    drawChanges(hud, rows, hud.x, y, TEXT_ALIGN_LEFT)
+end
+
+local function showExperience(hud, gain)
+    local parts, template = hud.expParts, BW.Config.Text.HUD.ExperienceGain
+    parts.amount = string.Comma(gain, BW.Config.Economy.Separator)
+    local label = string.Interpolate(template, parts)
+    surface.SetFont(hud.style.Stats)
+    if surface.GetTextSize(label) > hud.expWidth then
+        parts.amount = BW.Loader.Modules.bigint.Compact(gain)
+        label = string.Interpolate(template, parts)
+    end
+    pushChange(hud.expChanges, label, BW.Config.Colors.Success)
+end
+
+local function updateExperience(hud, level, exp)
+    local revision = BW.Loader.Modules.playerdata.ExpRevision
+    if hud.expLevel == level and hud.lastExp == exp and hud.expRevision == revision then return end
+    if not level or not exp or not hud.expLevel or not hud.lastExp then
+        hud.expChanges.count = 0
+    else
+        -- Level and Exp arrive separately, in either order. Allow both fields to settle before comparing.
+        local now = RealTime()
+        hud.expReady = hud.expReady or now + BW.Config.Database.Sync.Interval
+        if now < hud.expReady then return end
+        if revision ~= hud.expRevision and level >= hud.expLevel then
+            local gain = exp - hud.lastExp
+            for nextLevel = hud.expLevel + 1, level do
+                gain = gain + BW.Config.Progression.MaxExp(nextLevel)
+            end
+            if gain > 0 then showExperience(hud, gain) end
+        end
+    end
+    hud.expLevel, hud.lastExp, hud.expRevision, hud.expReady = level, exp, revision, nil
+end
+
+-- Round each edge separately so the last segment always aligns with the armor bar.
+local function drawHelmet(hud, hits)
+    if hud.helmetSlide <= 0.5 or hud.segmentStep <= hud.gap then return end
+    local palette, alpha = BW.Config.Palette, surface.GetAlphaMultiplier()
+    local tint = hits == 1 and palette.Red or hits == 2 and palette.Amber or palette.LightGreen
+    surface.SetAlphaMultiplier(alpha * (hud.helmetSlide * 2 - 1))
+    local left = hud.x
+    for i = 1, BW.Config.Supplies.HelmetHits do
+        local right = hud.x + pixels(i, hud.segmentStep) - hud.gap
+        surface.SetDrawColor(i <= hits and tint or palette.Gray800)
+        surface.DrawRect(left, hud.helmetY, right - left, hud.helmetHeight)
+        left = right + hud.gap
+    end
+    surface.SetAlphaMultiplier(alpha)
 end
 
 local function drawStatus(hud, ply, step)
@@ -160,9 +265,16 @@ local function drawStatus(hud, ply, step)
     end
     hud.progress = smooth(hud.progress, progress, step)
     hud.avatar:SetProgress(hud.progress)
+    hud.avatar.ShieldVisible = ply:GetNW2Bool("bw_AntiScan", false)
     hud.avatar:PaintManual()
+    if hud.avatar.ShieldVisible then
+        icon(antiScanIcon, hud.shieldX, hud.shieldY, hud.iconSize)
+    end
+    updateExperience(hud, level, exp)
+    drawChanges(hud, hud.expChanges, hud.expX, hud.shieldY, TEXT_ALIGN_CENTER)
 
-    local money = ply:GetMoney()
+    local actual = ply:GetMoney()
+    local money = actual
     -- Only animate balances that can be represented as exact Lua integers.
     if type(money) == "number" then
         hud.displayMoney = smooth(hud.displayMoney, money, step)
@@ -173,7 +285,12 @@ local function drawStatus(hud, ply, step)
     if hud.balance ~= money or not hud.balanceText then
         hud.balance, hud.balanceText = money, formatBalance(hud, money)
     end
-    shadowed(hud.balanceText, style.Money, hud.x, hud.y, palette.White, hud.shadow, TEXT_ALIGN_LEFT)
+    local hits = ply:GetNW2Int("bw_HelmetHits", 0)
+    hud.helmetSlide = smooth(hud.helmetSlide, hits > 0 and 1 or 0, step)
+    local moneyY = hud.y - pixels(hud.helmetLift, hud.helmetSlide)
+    shadowed(hud.balanceText, style.Money, hud.x, moneyY, palette.White, hud.shadow, TEXT_ALIGN_LEFT)
+    drawBalanceChanges(hud, actual, moneyY)
+    drawHelmet(hud, hits)
 
     local armor = math.Clamp(ply:Armor() / math.max(1, ply:GetMaxArmor()), 0, 1)
     local health = math.Clamp(ply:Health() / math.max(1, ply:GetMaxHealth()), 0, 1)
@@ -184,10 +301,14 @@ local function drawStatus(hud, ply, step)
 
     local karma = ply:GetKarma()
     if hud.karma ~= karma or not hud.karmaText then
-        hud.karma, hud.karmaText = karma, karma and tostring(karma) or BW.Config.Text.HUD.Loading
+        local reputation = BW.Loader.Modules.reputation
+        hud.karma = karma
+        hud.karmaText = karma and tostring(karma) or BW.Config.Text.HUD.Loading
+        hud.karmaColor = karma and BW.Config.Colors.Reputation[reputation:Level(karma).ID] or BW.Config.Colors.Text
         hud.karmaIcon = karmaNeutral
         if karma and karma > 0 then hud.karmaIcon = karmaUp end
         if karma and karma < 0 then hud.karmaIcon = karmaDown end
+        if karma and reputation:Bounty(karma, false) then hud.karmaIcon = reputation.WantedIcon end
         surface.SetFont(style.Stats)
         hud.karmaWidth = surface.GetTextSize(hud.karmaText)
     end
@@ -197,7 +318,7 @@ local function drawStatus(hud, ply, step)
     icon(levelIcon, hud.x, hud.statsY, hud.iconSize)
     shadowed(hud.levelText, style.Stats, hud.x + hud.iconSize + hud.gap, textY, palette.White, hud.smallShadow, TEXT_ALIGN_LEFT)
     icon(hud.karmaIcon, right - hud.karmaWidth - hud.gap - hud.iconSize, hud.statsY, hud.iconSize)
-    shadowed(hud.karmaText, style.Stats, right, textY, palette.White, hud.smallShadow, TEXT_ALIGN_RIGHT)
+    shadowed(hud.karmaText, style.Stats, right, textY, hud.karmaColor, hud.smallShadow, TEXT_ALIGN_RIGHT)
 end
 
 local function drawAmmo(hud, ply, weapon, step)
@@ -306,18 +427,29 @@ local function paint(hud)
     if not ply then return end
     if hud.player ~= ply then
         hud.player, hud.weapon = ply, nil
+        hud.lastMoney, hud.lastExp = nil, nil
         hud.health, hud.armor, hud.progress, hud.displayMoney = nil, nil, nil, nil
+        hud.helmetSlide = 0
         hud.avatar:SetPlayer(ply)
     end
     local duration = BW.Config.HUD.AnimTime
     local step = duration > 0 and 1 - math.exp(-FrameTime() * 4 / duration) or 1
     drawStatus(hud, ply, step)
+    local boosters = BW.Loader.Modules.boosters
+    --- The vitals remain visible while the optional countdowns reload.
+    ---@cast boosters BWClientBoosters, +nil
+    if boosters then
+        local left = hud.x + math.max(hud.healthWidth, hud.armorWidth) + hud.gap * 4
+        boosters:Draw(left, math.floor((hud.armorY + hud.healthY + hud.healthHeight) / 2), hud.style.Scale)
+    end
     drawAmmo(hud, ply, weapon, step)
 end
 
 --- Replaces only the stock vitals and ammo counters. Client only. Returns nothing.
 function MODULE:Init()
-    self.balanceParts, self.reserveParts = {}, {}
+    self.balanceParts, self.reserveParts, self.expParts = {}, {}, {}
+    self.moneyChanges = { count = 0, {}, {}, {} }
+    self.expChanges = { count = 0, {}, {}, {} }
     layout(self)
     self:Hook("OnScreenSizeChanged", layout)
     self:Hook("HUDShouldDraw", function(_, name)

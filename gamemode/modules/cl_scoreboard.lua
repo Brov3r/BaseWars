@@ -5,7 +5,7 @@ local MODULE = MODULE
 
 MODULE.Name = "Scoreboard"
 MODULE.Author = "Brov3r"
-MODULE.Dependencies = { "factions", "playerdata" }
+MODULE.Dependencies = { "factions", "playerdata", "reputation" }
 
 ---@type BWScoreboard? # Reuse avatars and scroll position between presses until the module stops.
 local window

@@ -10,7 +10,7 @@ local MODULE = MODULE
 
 MODULE.Name = "NameTag"
 MODULE.Author = "Brov3r"
-MODULE.Dependencies = { "playerdata", "renderbudget" }
+MODULE.Dependencies = { "playerdata", "renderbudget", "reputation" }
 
 ---@type BWRenderBudget # Shares the local distance, detail and refresh preferences with object labels.
 local budget
@@ -104,7 +104,11 @@ local function sample(ply, tag, faction)
     local text = BW.Config.Text.Graphics.Interface
     local plain = budget.Values.Icons < 2
     measure(tag.level, style.Stats, ply.GetLevel and ply:GetLevel(), plain and text.Level or nil)
-    measure(tag.karma, style.Stats, ply.GetKarma and ply:GetKarma(), plain and text.Karma or nil)
+    local karma = ply.GetKarma and ply:GetKarma()
+    measure(tag.karma, style.Stats, karma, plain and text.Karma or nil)
+    local reputation = BW.Loader.Modules.reputation
+    tag.karmaColor = karma and BW.Config.Colors.Reputation[reputation:Level(karma).ID]
+    tag.wanted = karma and reputation:Bounty(karma, ply:IsBot())
 end
 
 local function drawLines(tag)
@@ -132,9 +136,10 @@ local function drawLines(tag)
     if karma.text then
         if icons then
             local badge = karma.value > 0 and karmaUp or karma.value < 0 and karmaDown or karmaNeutral
+            if tag.wanted then badge = BW.Loader.Modules.reputation.WantedIcon end
             icon(badge, x, y, statSize)
         end
-        outlined(karma, x + inset, y, white)
+        outlined(karma, x + inset, y, tag.karmaColor or white)
     end
 end
 

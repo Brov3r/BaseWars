@@ -8,14 +8,14 @@
 ---@field AddExp fun(self: BWPaydayPlayer, amount: integer, reason: string): boolean, string? # Awards experience and returns success or a failure reason.
 ---@field Notify fun(self: BWPaydayPlayer, id: integer, text: string, duration?: number) # Displays a private card for the recipient when the notification module is active.
 
----@class BWPayday : BWModule # Pays online players on a single server-wide schedule.
+---@class BWPayday : BWModule # Pays active participants on a single server-wide schedule.
 --- The loader supplies MODULE in this file's private environment.
 ---@diagnostic disable-next-line: undefined-global
 local MODULE = MODULE
 
 MODULE.Name = "Payday"
 MODULE.Author = "Brov3r"
-MODULE.Dependencies = { "database", "progression", "cosmetics" }
+MODULE.Dependencies = { "database", "progression", "cosmetics", "reputation" }
 
 local settings, roles
 local defaults = {}
@@ -53,18 +53,42 @@ local function karmaReward(current, multiplier)
     return whole
 end
 
---- Rolls a fraction of one full level without granting an entire level from zero. Server only.
----@param level integer # Current player level before the payout.
----@param multiplier number # Factor applied to both experience limits.
+--- Rolls an activity payout independent of the current level cost and player role. Server only.
+---@param level integer # Profile level before the payout.
 ---@return integer amount # Whole experience points, or zero at the level cap.
-local function experienceReward(level, multiplier)
+local function experienceReward(level)
     if level >= BW.Config.Database.Tables.Profile.Fields.Level.Max then return 0 end
-    local cost = BW.Config.Progression.MaxExp(level + 1)
-    local basis = cost * multiplier
-    local minimum = math.ceil(basis * settings.Exp.MinFraction)
-    local maximum = math.min(cost - 1, math.floor(basis * settings.Exp.MaxFraction))
-    if maximum <= minimum then return maximum end
-    return math.random(minimum, maximum)
+    return math.random(settings.Exp.Min, settings.Exp.Max)
+end
+
+--- Marks a server-confirmed action in the current minute. Server only. Returns nothing.
+---@param ply Player # Player who moved, built, fought, repaired or completed a task.
+function MODULE:Activity(ply)
+    if not IsValid(ply) or not ply:IsPlayer() or ply:IsBot() or BW.IsJailed(ply) or BW.IsHidden(ply) then return end
+    local now = CurTime()
+    local state = self.State.active[ply]
+    if not state then
+        state = { joined = now }
+        self.State.active[ply] = state
+    end
+    local minute = math.floor((now - state.joined) / 60)
+    if minute ~= state.minute then
+        state.third, state.second, state.minute = state.second, state.last, minute
+    end
+    state.last = now
+end
+
+--- Checks recent participation for scheduled rewards and automatic collection. Server only.
+---@param ply Player # Connected player being considered for active rewards.
+---@return boolean active # True after an action in three of five minutes, prorated on arrival.
+function MODULE:IsActive(ply)
+    local state = self.State.active[ply]
+    if not state or not state.last or BW.IsJailed(ply) or BW.IsHidden(ply) then return false end
+    local now = CurTime()
+    local elapsed = now - state.joined
+    if elapsed < 60 then return true end
+    if elapsed < 120 then return state.second ~= nil end
+    return state.third ~= nil and state.third > now - 300
 end
 
 --- Reports successful credits together without making payouts depend on the UI. Server only. Returns nothing.
@@ -81,7 +105,7 @@ local function notifyPayday(ply, money, karma, exp, coins)
         currency = economy.Currency,
         money = money > 0 and string.Comma(money, economy.Separator) or 0,
         karma = karma,
-        coins = coins > 0 and BW.Loader.Modules.cosmetics:FormatCoins(coins) or 0,
+        coins = coins > 0 and BW.Loader.Modules.cosmetics:FormatCoins(coins, ply) or 0,
         exp = exp > 0 and string.Comma(exp, economy.Separator) or 0
     }
 
@@ -99,7 +123,7 @@ local function notifyPayday(ply, money, karma, exp, coins)
         return table.concat(parts, separator, 1, #parts - 1) .. conjunction .. parts[#parts]
     end
 
-    local template = BW.Config.Text.Payday:gsub("%[(.-)%](.-)%[(.-)%](.-)%[(.-)%](.-)%[(.-)%]", joinRewards)
+    local template = BW.TextFor(ply).Payday:gsub("%[(.-)%](.-)%[(.-)%](.-)%[(.-)%](.-)%[(.-)%]", joinRewards)
     ply:Notify(BW.NotifyType.Success, string.Interpolate(template, values))
 end
 
@@ -110,11 +134,15 @@ local function pay(ply)
     if not IsValid(ply) then return true end
     local balance = ply:GetMoney()
     if balance == nil then return false end
+    if not MODULE:IsActive(ply) then return true end
 
     local roleID = BW.RoleID(ply)
     local role = BW.Role(roleID)
     local factors = role and role.Payday or defaults
-    local amount = cashReward(balance, factors.Money or 1)
+    -- Crossing a threshold with this payout only affects the next payday.
+    local current = ply:GetKarma()
+    local level = BW.Loader.Modules.reputation:Level(current)
+    local amount = cashReward(balance, (factors.Money or 1) * level.Payday)
     if amount > 0 then
         local ok, err = ply:AddMoney(amount, "Payday")
         if not ok then
@@ -123,7 +151,7 @@ local function pay(ply)
         end
     end
 
-    local karma = karmaReward(ply:GetKarma(), factors.Karma or 1)
+    local karma = karmaReward(current, factors.Karma or 1)
     if karma > 0 then
         local ok, err = ply:AddKarma(karma, "Payday")
         if not ok then
@@ -132,7 +160,7 @@ local function pay(ply)
         end
     end
 
-    local exp = experienceReward(ply:GetLevel(), factors.Exp or 1)
+    local exp = experienceReward(ply:GetLevel())
     if exp > 0 then
         local ok, err = ply:AddExp(exp, "Payday")
         if not ok then
@@ -152,6 +180,12 @@ local function pay(ply)
             coins = 0
             BW.Log.error("[Payday]", ply, "Coin credit failed", err)
         end
+    end
+    local achievements = BW.Loader.Modules.achievements
+    if achievements and amount > 0 then
+        achievements:Record(ply, "paydays")
+        if ply:InFaction() then achievements:Record(ply, "squad") end
+        achievements:Record(ply, "salary", amount)
     end
     notifyPayday(ply, amount, karma, exp, coins)
     return true
@@ -197,8 +231,8 @@ local function configure()
     for id, range in pairs(config.Coins.Roles) do
         assert(validCoinRange(range), "Invalid payday coin range for " .. id)
     end
-    assert(config.Exp.MinFraction >= 0 and config.Exp.MinFraction < config.Exp.MaxFraction
-        and config.Exp.MaxFraction < 1, "Invalid payday experience fractions")
+    assert(config.Exp.Min > 0 and config.Exp.Min <= config.Exp.Max
+        and config.Exp.Min % 1 == 0 and config.Exp.Max % 1 == 0, "Invalid payday experience range")
     for group, role in pairs(groups) do
         local factors = role.Payday or defaults
         assert(type(factors) == "table", "Invalid payday settings for " .. group)
@@ -231,6 +265,30 @@ end
 
 --- Starts the payout timer and accepts valid edits to the economy config. Server only. Returns nothing.
 function MODULE:Init()
+    self.State.active = self.State.active or {}
+    for _, ply in ipairs(player.GetHumans()) do
+        self.State.active[ply] = self.State.active[ply] or { joined = CurTime() }
+    end
+    self:Hook("PlayerInitialSpawn", function(mod, ply) mod.State.active[ply] = { joined = CurTime() } end)
+    self:Hook("PlayerDisconnected", function(mod, ply) mod.State.active[ply] = nil end)
+    self:Hook("PlayerSpawnedProp", self.Activity)
+    self:Hook("PhysgunPickup", function(mod, ply, ent)
+        if IsValid(ent) and BW.Loader.Modules.ownership:GetObjectOwner(ent) == ply then mod:Activity(ply) end
+    end)
+    self:Hook("PlayerFootstep", function(mod, ply)
+        if ply:Alive() and ply:GetMoveType() == MOVETYPE_WALK and ply:GetVelocity():Length2DSqr() > 225 then
+            mod:Activity(ply)
+        end
+    end)
+    self:Hook("PostEntityTakeDamage", function(mod, victim, info, taken)
+        if not taken or info:GetDamage() <= 0 or not IsValid(victim) then return end
+        local attacker = info:GetAttacker()
+        if not IsValid(attacker) or not attacker:IsPlayer() or victim == attacker then return end
+        if victim:IsPlayer() then mod:Activity(victim) end
+        local source = info:GetInflictor()
+        if IsValid(source) and source.IsBWTurret then return end
+        if victim:IsPlayer() or victim:IsNPC() or victim.IsBWBase then mod:Activity(attacker) end
+    end)
     settings = nil
     configure()
     self:Hook("OnReloaded", function()

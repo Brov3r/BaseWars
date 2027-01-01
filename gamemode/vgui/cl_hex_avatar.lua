@@ -1,5 +1,7 @@
 ---@class BWHexAvatar : Panel # A square Steam portrait clipped to a regular hexagon with an optional progress border.
 ---@field Sector? table[] # Cached clockwise vertices of the shorter sector. Absent for an empty or full border.
+---@field ShieldVisible? boolean # True while an equipped jammer occupies the top of the HUD portrait.
+---@field ShieldRows? table[] # Cached pixel spans for the circular cutout, absent outside the HUD.
 local PANEL = {}
 
 local HALF_WIDTH = math.sqrt(3) / 2
@@ -123,7 +125,36 @@ function PANEL:PerformLayout(w, h)
     self.Avatar:SetSize(imageSize, imageSize)
 end
 
---- Paints the border and clips only the portrait to the inner hexagon. Client only.
+--- Cache the circular shield clearance during HUD layout. Client only. Returns nothing.
+---@param x integer # Left edge of the shield in avatar-local pixels.
+---@param y integer # Top edge in avatar-local pixels, possibly above the panel.
+---@param size integer # Width and height of the HUD icon in pixels.
+---@param gap integer # Additional transparent clearance in pixels.
+function PANEL:SetShieldBounds(x, y, size, gap)
+    local radius, center = size / 2 + gap, y + size / 2
+    local rows = {}
+    for row = math.max(0, y - gap), y + size + gap - 1 do
+        local dy = row + 0.5 - center
+        local half = math.sqrt(radius * radius - dy * dy)
+        local left = math.Round(x + size / 2 - half)
+        local last = rows[#rows]
+        if last and last.x == left then
+            last.h = last.h + 1
+        else
+            rows[#rows + 1] = { x = left, y = row, w = x * 2 + size - 2 * left, h = 1 }
+        end
+    end
+    self.ShieldRows = rows
+end
+
+local function notch(rows)
+    for i = 1, #rows do
+        local row = rows[i]
+        surface.DrawRect(row.x, row.y, row.w, row.h)
+    end
+end
+
+--- Clips the progress border and portrait around the optional shield. Client only.
 ---@param w number # Current panel width in pixels.
 ---@param h number # Current panel height in pixels.
 ---@return boolean handled # Always true to suppress the default panel background.
@@ -133,6 +164,23 @@ function PANEL:Paint(w, h)
 
     local config = BW.Config
     draw.NoTexture()
+    local rows = self.ShieldVisible and self.ShieldRows
+    surface.SetDrawColor(config.Colors.Background)
+    render.SetStencilEnable(true)
+    render.SetStencilWriteMask(MASK_BIT)
+    render.SetStencilTestMask(MASK_BIT)
+    render.SetStencilReferenceValue(MASK_BIT)
+    render.SetStencilFailOperation(STENCIL_ZERO)
+    render.SetStencilZFailOperation(STENCIL_KEEP)
+    render.SetStencilPassOperation(STENCIL_KEEP)
+    render.SetStencilCompareFunction(STENCIL_NEVER)
+    surface.DrawRect(0, 0, w, h)
+    if rows then
+        render.SetStencilFailOperation(STENCIL_REPLACE)
+        notch(rows)
+    end
+    render.SetStencilFailOperation(STENCIL_KEEP)
+    render.SetStencilCompareFunction(STENCIL_NOTEQUAL)
     if self.HasBorder then
         local track, fill = config.Colors.Surface, config.Palette.Amber
         if self.Progress > 0.5 then track, fill = fill, track end
@@ -144,29 +192,23 @@ function PANEL:Paint(w, h)
         end
     end
 
-    -- Clear only our bit inside the portrait. A failed stencil test writes no color.
-    local x, y, size = self.ImageX, self.ImageY, self.ImageSize
-    surface.SetDrawColor(config.Colors.Background)
-    render.SetStencilEnable(true)
-    render.SetStencilWriteMask(MASK_BIT)
-    render.SetStencilTestMask(MASK_BIT)
-    render.SetStencilReferenceValue(MASK_BIT)
-    render.SetStencilFailOperation(STENCIL_ZERO)
-    render.SetStencilZFailOperation(STENCIL_KEEP)
-    render.SetStencilPassOperation(STENCIL_REPLACE)
-    render.SetStencilCompareFunction(STENCIL_NEVER)
-    surface.DrawRect(x, y, size, size)
-
     -- The dark backing also masks the progress sector while Steam loads the portrait.
-    render.SetStencilCompareFunction(STENCIL_ALWAYS)
+    surface.SetDrawColor(config.Colors.Background)
+    render.SetStencilPassOperation(STENCIL_REPLACE)
     surface.DrawPoly(self.Inner)
+    -- Reuse the same bit for the portrait by subtracting the shield from the filled interior.
+    render.SetStencilFailOperation(STENCIL_ZERO)
+    if rows then
+        render.SetStencilCompareFunction(STENCIL_NEVER)
+        notch(rows)
+    end
     render.SetStencilPassOperation(STENCIL_KEEP)
     render.SetStencilCompareFunction(STENCIL_EQUAL)
     self.Avatar:PaintManual()
 
     draw.NoTexture()
     render.SetStencilCompareFunction(STENCIL_NEVER)
-    surface.DrawRect(x, y, size, size)
+    surface.DrawRect(0, 0, w, h)
     render.SetStencilFailOperation(STENCIL_KEEP)
     render.SetStencilCompareFunction(STENCIL_ALWAYS)
     render.SetStencilReferenceValue(0)

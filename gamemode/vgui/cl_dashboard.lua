@@ -118,7 +118,14 @@ local function refresh(self)
     d.minutes = seconds and math.floor(seconds / 60) % 60
     d.Time = seconds and string.Interpolate(text.Duration, d) or loading
     d.Group = ui.Fit(BW.RoleID(ply), f.Body, self:GetWide() / 2 - 200 * f.Scale)
-    d.Karma = tostring(ply.GetKarma and ply:GetKarma() or loading)
+    local karma = ply.GetKarma and ply:GetKarma()
+    local reputation = BW.Loader.Modules.reputation
+    if reputation then
+        local status, color = reputation:Status(karma)
+        d.Karma, d.KarmaColor = ui.Fit(status, f.Body, self:GetWide() / 2 - 200 * f.Scale), color
+    else
+        d.Karma, d.KarmaColor = tostring(karma or loading), nil
+    end
     d.Kills = tostring(ply:GetTotalKills() or loading)
     d.Deaths = tostring(ply:GetTotalDeaths() or loading)
 end
@@ -250,7 +257,8 @@ local function column(self, x, y, width, step, image, title, rows)
     for i, key in ipairs(rows) do
         local center = y + (i + 0.5) * step
         caption(BW.Config.Text.Dashboard[key], f.Label, left, center, colors.Muted)
-        caption(self.Data[key], f.Body, right, center, white, TEXT_ALIGN_RIGHT)
+        local color = key == "Karma" and self.Data.KarmaColor or white
+        caption(self.Data[key], f.Body, right, center, color, TEXT_ALIGN_RIGHT)
     end
 end
 

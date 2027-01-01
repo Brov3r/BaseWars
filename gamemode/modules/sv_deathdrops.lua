@@ -5,7 +5,7 @@ local MODULE = MODULE
 
 MODULE.Name = "Death Drops"
 MODULE.Author = "Brov3r"
-MODULE.Dependencies = { "bigint", "pickups" }
+MODULE.Dependencies = { "bigint", "pickups", "reputation" }
 
 local tag = "[Death Drops]"
 ---@type BWPickups # Active pickup provider resolved when the loader starts this module.
@@ -65,7 +65,7 @@ end
 ---@param digits string # Exact positive decimal amount debited, without currency or separators.
 local function notifyLoss(ply, digits)
     if not BW.NotifyType or not IsValid(ply) or ply:IsBot() then return end
-    local economy, text = BW.Config.Economy, BW.Config.Text
+    local economy, text = BW.Config.Economy, BW.TextFor(ply)
     local amount
     if #digits > 64 then
         amount = string.Interpolate(text.HUD.CompactAmount, {
@@ -84,7 +84,7 @@ end
 --- Makes the pickup usable only after committing the exact debit. Server only. Returns nothing.
 ---@param ply BWPickupPlayer # Victim whose balance supplies the money.
 ---@param position Vector # Center of the victim's hull at death.
----@param percent number # Group or default percentage of the entire eligible balance.
+---@param percent number # Group or default percentage of the balance above the protected minimum.
 local function dropMoney(ply, position, percent)
     local balance = ply:GetMoney()
     if not balance then return end
@@ -98,7 +98,16 @@ local function dropMoney(ply, position, percent)
     end
     if big.Compare(balance, minimum) < 0 then return end
 
-    local amount = big.Percent(balance, percent)
+    -- Preserve an explicit zero and validate the base rate before clamping the adjusted rate.
+    if percent == 0 then return end
+    local amount
+    if big.Percent(10000, percent) then
+        local karma = BW.Loader.Modules.database:GetPlayerData(ply, "Karma")
+        local level = BW.Loader.Modules.reputation:Level(karma)
+        amount = big.Percent(big.Add(balance, minimum, true), math.Clamp(percent + level.DropDelta, 0, 100))
+        local cap = BW.Config.Economy.DeathDrops.MaxLoss
+        if amount and big.Compare(amount, cap) > 0 then amount = cap end
+    end
     if not amount then
         BW.Log.warn(tag, "Invalid MoneyPercent for", BW.RoleID(ply), percent)
         return
