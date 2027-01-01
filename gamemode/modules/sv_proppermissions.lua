@@ -207,6 +207,12 @@ local function administer(ply, op, target)
             local owner, key = ownership:GetObjectOwner(ent)
             if key and ((op == action.Cleanup and not owner) or (target and owner == target)) then
                 if op ~= action.Freeze then
+                    if op == action.Cleanup then
+                        local refunds = BW.Loader.Modules.refunds
+                        --- Early cleanup of abandoned props follows the owner's disconnect policy.
+                        ---@cast refunds BWRefunds, +nil
+                        if refunds then refunds:Abandon(ent, key) end
+                    end
                     ent:Remove()
                     count = count + 1
                 elseif freeze(ent) then

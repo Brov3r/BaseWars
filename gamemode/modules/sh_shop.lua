@@ -1,10 +1,12 @@
 ---@class BWShopItem # One physical product in a configured shop category.
 ---@field ID string # Unique command argument and key in Text.Shop.Items.
----@field Model string # Mounted physics model used for the preview and the purchased prop.
+---@field Class? string # Scripted entity class selected by the server catalog. Omit for prop_physics.
+---@field Model string # Mounted physics model used for both the preview and placement.
 ---@field Price integer|string # Positive whole currency units, using decimal strings beyond Lua's safe range.
 ---@field Level? integer # Minimum player level, omitted for unrestricted levels.
 ---@field Role? string # Minimum group in the role hierarchy, omitted for unrestricted groups.
 ---@field Limit? integer # Maximum live copies of this product per owner. Omit for no product-specific cap.
+---@field FreezeOnPurchase? boolean # Freeze eligible purchases on delivery. Omit to use the shop default.
 
 ---@class BWShop : BWModule # Shares purchase requirements between the Q menu and server commands.
 --- The loader supplies MODULE in this file's private environment.
@@ -13,7 +15,7 @@ local MODULE = MODULE
 
 MODULE.Name = "Shop"
 MODULE.Author = "Brov3r"
-MODULE.Dependencies = SERVER and { "database", "ownership", "spawnrestrictions", "bigint" } or { "playerdata", "bigint" }
+MODULE.Dependencies = SERVER and { "database", "ownership", "spawnrestrictions", "bigint", "refunds" } or { "playerdata", "bigint" }
 
 ---@type BWBigInt # Preserves decimal price strings across the two realms.
 local big

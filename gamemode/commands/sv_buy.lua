@@ -35,6 +35,24 @@ local function untrack(ent, active)
     active[ent] = nil
 end
 
+local function freezePurchase(ply, ent, item)
+    local freeze = item.FreezeOnPurchase
+    if freeze == nil then freeze = BW.Config.Shop.FreezeOnPurchase end
+    local protection = BW.Loader.Modules.propprotection
+    --- Spawn restrictions load this policy before the shop accepts purchases.
+    ---@cast protection BWPropProtection
+    if not freeze or not protection:CanFreeze(ent) then return end
+
+    -- Some models have independently simulated parts beyond the root body.
+    for i = 0, ent:GetPhysicsObjectCount() - 1 do
+        local phys = ent:GetPhysicsObjectNum(i)
+        if IsValid(phys) and phys:IsMotionEnabled() then
+            phys:EnableMotion(false)
+            ply:AddFrozenPhysicsObject(ent, phys)
+        end
+    end
+end
+
 local function place(ply, ent)
     -- Sweep the center of the unrotated model, including models with an off-center origin.
     local mins, maxs = ent:GetModelBounds()
@@ -58,11 +76,12 @@ end
 --- Finishes placement and ownership before committing the balance change. Server only.
 ---@param ply BWShopBuyer # Verified buyer with sufficient funds.
 ---@param item BWShopItem # Server-selected model and price.
----@param ent Entity # Provisional prop removed by the caller on any failure.
+---@param ent Entity # Provisional object removed by the caller on any failure.
 ---@param ownership BWOwnership # Server authority that selects and verifies the configured provider.
+---@param receipt BWShopReceipt # Exact price validated before spawning the item and recorded for resale.
 ---@return boolean paid # True only after the profile debit succeeds.
 ---@return string? message # Private rejection text, or nil on success.
-local function purchase(ply, item, ent, ownership)
+local function purchase(ply, item, ent, ownership, receipt)
     local text = BW.Config.Text.Shop
     ent:SetModel(item.Model)
     if not place(ply, ent) then return false, text.NoSpace end
@@ -75,7 +94,10 @@ local function purchase(ply, item, ent, ownership)
         return false, text.Unavailable
     end
 
-    local paid, err = ply:RemoveMoney(item.Price, "Shop purchase " .. item.ID)
+    local refunds = BW.Loader.Modules.refunds
+    --- The shop requires the server journal before accepting a debit.
+    ---@cast refunds BWRefunds
+    local paid, err = refunds:Purchase(ply, ent, item.ID, receipt)
     if not paid then
         BW.Log.warn("[Shop]", "Debit rejected for", ply, item.ID, err)
         return false, text.Unavailable
@@ -131,21 +153,24 @@ return function(ply, args)
         ply:Notify(kind.Error, BW.Config.Text.Commands.InsufficientFunds)
         return
     end
-    -- Sandbox already sends its own error notice and sound when the prop limit is reached.
-    if not ply:CheckLimit("props") then return end
+    -- Only the server catalog chooses the entity class and corresponding Sandbox limit.
+    local class = item.Class or "prop_physics"
+    local countType = class == "prop_physics" and "props" or "sents"
+    if not ply:CheckLimit(countType) then return end
     if not util.IsValidModel(item.Model) or not util.IsValidProp(item.Model) then
         BW.Log.warn("[Shop]", "Invalid prop model for", item.ID, item.Model)
         ply:Notify(kind.Error, text.Unavailable)
         return
     end
 
-    local ent = ents.Create("prop_physics")
+    local ent = ents.Create(class)
     if not IsValid(ent) then
         ply:Notify(kind.Error, text.Unavailable)
         return
     end
-    -- A provider may raise an error during assignment. Never leave an unpaid prop behind.
-    local ok, paid, message = pcall(purchase, ply, item, ent, ownership)
+    -- A provider may raise an error during assignment. Never leave an unpaid object behind.
+    local receipt = { price = cost }
+    local ok, paid, message = pcall(purchase, ply, item, ent, ownership, receipt)
     if not ok or not paid then
         if IsValid(ent) then ent:Remove() end
         if not ok then BW.Log.error("[Shop]", item.ID, tostring(paid)) end
@@ -156,15 +181,16 @@ return function(ply, args)
     -- Keep live instances across Lua refresh, including when a limit is added to an existing product.
     active = active or {}
     shop.State[item.ID] = active
-    active[ent] = true
+    active[ent] = receipt
     ent:CallOnRemove("BW.Shop.Untrack", untrack, active)
     local protection = BW.Loader.Modules.spawnprotection
     --- Only the confirmed purchase can end protection. Provisional assignments can still fail.
     ---@cast protection BWSpawnProtection, +nil
     if protection then protection:OnPurchase(ply) end
     ent:SetCreator(ply)
-    ply:AddCount("props", ent)
-    ply:AddCleanup("props", ent)
+    freezePurchase(ply, ent, item)
+    ply:AddCount(countType, ent)
+    ply:AddCleanup(countType, ent)
     local activity = BW.Loader.Modules.activitylog
     --- Logging may be unavailable while the server reloads modules.
     ---@cast activity BWActivityLog, +nil

@@ -397,6 +397,11 @@ BW.Config = {
             Unavailable = "You cannot buy this item right now.",
             NoSpace = "Aim at an open spot in front of you.",
             Purchased = "Bought {item} for {currency}{amount}.",
+            SellTarget = "Aim at nearby equipment you own from the shop. Props cannot be sold.",
+            SellTooLow = "The resale value is less than {currency}1. You kept the item.",
+            SellFailed = "The sale could not be completed. You kept the item.",
+            Sold = "Sold {item} for {currency}{amount}.",
+            Refunded = "You received a shop refund of {currency}{amount}.",
 
             --- Full minimum role names for tooltips and purchase errors.
             Roles = {
@@ -1232,6 +1237,7 @@ BW.Config = {
             --- Command hints use the canonical names in Commands.Options, including for aliases.
             Commands = {
                 buy = "<catalog ID>   Buy an item",
+                sell = "Sell the equipment you are aiming at",
                 drop = "Drop your active weapon",
                 dropmoney = "<amount>   Drop cash",
                 faction = "<action>   Manage your faction",
@@ -1479,6 +1485,8 @@ BW.Config = {
         Options = {
             --- Accept only the catalog ID. Chat and Q menu purchases share the same cooldown.
             buy = { Cooldown = 0.5, MinArgs = 1, MaxArgs = 1, Argument = "product" },
+            --- The server traces the seller's aim and looks up the original transaction.
+            sell = { Cooldown = 0.5, MaxArgs = 0 },
             --- One limit covers every faction action, including password attempts.
             faction = { Cooldown = 1, MaxArgs = 4 },
             --- Local outline preference, independent of the leader's settings.
@@ -2277,8 +2285,13 @@ BW.Config = {
 
     --- Physical test products for the Q menu. SpawnMenu.Tabs.shop controls purchase access too.
     Shop = {
-        Distance = 128, -- Maximum reach in Source units from the buyer's eyes.
+        Distance = 128, -- Maximum reach in Source units from the player's eyes for purchases and sales.
+        FreezeOnPurchase = true, -- Vehicles and equipment with FreezeDisabled always stay mobile.
         RefundsEnabled = true, -- Cover new purchases and automatic refunds. Pending payouts wait while disabled.
+
+        --- Percent of the original price returned at full health by the seller's current role.
+        --- Unlisted roles use the user rate. Damage reduces the refund before rounding down to whole units.
+        SellPercent = { user = 50, vip = 50, moderator = 50, admin = 50, superadmin = 50 },
 
         --- Each role can buy items available to its shop parent and all preceding roles.
         --- Unlisted roles follow their normal Inherits field. This only affects purchases.
@@ -2292,7 +2305,8 @@ BW.Config = {
         --- Sections and items appear in list order. IDs must be unique across the shop.
         --- Prices are positive whole currency units. Quote values above 9007199254740991 for exact arithmetic.
         --- Level and Role are inclusive minimums. Limit caps live copies per owner for that ID.
-        --- Omit Limit to apply only the normal Sandbox prop limit.
+        --- Class selects a scripted entity. Omit it for prop_physics. Both use the matching Sandbox limit.
+        --- Set FreezeOnPurchase on an item to override the shop default for that product.
         Categories = {
             --- At the starting balance the first three products show all three price colors.
             {

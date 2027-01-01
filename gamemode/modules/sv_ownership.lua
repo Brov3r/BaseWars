@@ -44,11 +44,15 @@ end
 local function expire(key)
     deadlines[key], timers[key] = nil, nil
     if not BW.Config.PropProtection.Enabled or isPlayer(online[key]) then return end
+    local refunds = BW.Loader.Modules.refunds
+    --- Ownership also runs before the shop starts.
+    ---@cast refunds BWRefunds, +nil
     for ent, record in pairs(owners) do
         if record and record.key == key and IsValid(ent) and not ent:IsMarkedForDeletion()
             and not ent:CreatedByMap() and not publicDrops[ent:GetClass()]
             and not (ent:IsWeapon() and isPlayer(ent:GetOwner()))
             and not externalOwner(ent) then
+            if refunds then refunds:Abandon(ent, key) end
             ent:Remove()
         end
     end
@@ -78,6 +82,10 @@ local function disconnect(mod, ply)
     online[key] = nil
     if BW.Config.EntityInfo.Enabled then setOfflineName(key, ply:Nick()) end
     if not BW.Config.PropProtection.Enabled then return end
+    local refunds = BW.Loader.Modules.refunds
+    --- Capture the connection before a zero-length grace period can remove its property.
+    ---@cast refunds BWRefunds, +nil
+    if refunds then refunds:Depart(ply, key) end
     deadlines[key] = RealTime() + BW.Config.PropProtection.DisconnectGracePeriod
     schedule(mod, key)
     local protection = BW.Loader.Modules.propprotection
@@ -114,6 +122,10 @@ function MODULE:GetKey(ply)
 end
 
 local function publishOwner(ent, key)
+    local refunds = BW.Loader.Modules.refunds
+    --- Internal and external CPPI transfers both pass through this function.
+    ---@cast refunds BWRefunds, +nil
+    if refunds then refunds:Transfer(ent, key) end
     -- A transfer must never carry the previous owner's last nickname with it.
     if ent:GetNWString("bw_OfflineOwner", "") ~= "" then ent:SetNWString("bw_OfflineOwner", "") end
     if adapterInstalled() or BW.Config.EntityInfo.Enabled then
