@@ -126,7 +126,17 @@ local function onDeath(mod, victim, source, damage)
     local opponent, owner = combatant(source, damage)
     recordHit(mod, victim, opponent, damage:GetDamage())
     local settings = BW.Config.DeathScreen
-    local delay = math.max(0, settings.RespawnDelay)
+    local boosters = BW.Loader.Modules.boosters
+    --- A normal death still has a report while booster logic reloads.
+    ---@cast boosters BWBoosters, +nil
+    local delay = boosters and boosters:Revival(victim)
+    if not delay then
+        delay = math.max(0, settings.RespawnDelay)
+        local pads = BW.Loader.Modules.spawnpoint
+        --- Ordinary map respawns remain available while the pad module reloads.
+        ---@cast pads BWSpawnPoint, +nil
+        if pads then delay = pads:Plan(victim, delay) end
+    end
     local readyAt = CurTime() + delay
     mod.State.pending[victim] = readyAt
     if victim:IsBot() then return end

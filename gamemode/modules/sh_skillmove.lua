@@ -31,33 +31,43 @@ local function move(mod, ply, mv, cmd)
         if step == 0 then mod.State.steps[ply] = nil end
         life.step = step
     end
+    -- Both sources use the same airJump command. Expiring or refreshing a dose cannot grant a third jump.
     local rank = values.double_jump
-    if not rank or rank == 0 or ply:GetMoveType() ~= MOVETYPE_WALK or ply:InVehicle()
+    local boosters = BW.Loader.Modules.boosters
+    --- Either realm supplies the movement prediction interface while loaded.
+    ---@cast boosters BWBoosters|BWClientBoosters, +nil
+    local jump, dash
+    if boosters then jump, dash = boosters:Movement(ply) end
+    if (not jump and not dash and (not rank or rank == 0)) or ply:GetMoveType() ~= MOVETYPE_WALK or ply:InVehicle()
         or ply:WaterLevel() >= 2 or ply:IsFrozen() or BW.IsJailed(ply) then
         life.takeoff, life.jumped = nil, nil
         return
     end
+    if dash then dash.def.Dash(ply, mv, cmd:CommandNumber(), dash) end
+    if not jump and (not rank or rank == 0) then return end
     if ply:OnGround() then
         life.airJump, life.jumped = nil, nil
         life.takeoff = mv:KeyPressed(IN_JUMP) or (BW.Config.Movement.BunnyHop and mv:KeyDown(IN_JUMP))
         return
     end
-    -- Require an actual upward launch. Walking off a roof must not arm a fall arrest.
+    -- Only the temporary booster allows a recovery jump after walking off a roof.
     if life.takeoff then
         life.takeoff, life.jumped = nil, mv:GetVelocity().z > 0
     end
-    if not life.jumped or not mv:KeyPressed(IN_JUMP) then return end
+    if not mv:KeyPressed(IN_JUMP) or (not jump and not life.jumped) then return end
     local velocity = mv:GetVelocity()
-    if velocity.z < -300 then return end
+    if not jump and velocity.z < -300 then return end
     -- Reapply the same velocity during prediction replay without starting a second cooldown.
     local command = cmd:CommandNumber()
     local replay = CLIENT and life.airJump == command
     if not replay then
         local deadline = SERVER and (s.cool.double_jump or 0) or (life.nextJump or 0)
-        if life.airJump or deadline > CurTime() then return end
+        if life.airJump or (not jump and deadline > CurTime()) then return end
         life.airJump = command
-        local delay = rank == 1 and 8 or 5
-        if SERVER then runtime:Clock(s, "double_jump", delay) else life.nextJump = CurTime() + delay end
+        if not jump then
+            local delay = rank == 1 and 8 or 5
+            if SERVER then runtime:Clock(s, "double_jump", delay) else life.nextJump = CurTime() + delay end
+        end
     end
     if rank == 3 then
         local angle = mv:GetMoveAngles()
@@ -72,7 +82,8 @@ local function move(mod, ply, mv, cmd)
             end
         end
     end
-    velocity.z = ply:GetJumpPower() * (rank == 1 and 0.6 or 0.8)
+    local trained = rank and rank > 0 and (rank == 1 and 0.6 or 0.8) or 0
+    velocity.z = ply:GetJumpPower() * math.max(jump or 0, trained)
     mv:SetVelocity(velocity)
 end
 
