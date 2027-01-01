@@ -507,6 +507,234 @@ BW.Config = {
             Settings = "Settings"
         },
 
+        --- F4 skill navigation, rank details and private purchase feedback.
+        Skills = {
+            Title = "Skills", Level = "Level {level}", Available = "Available", Spent = "Spent",
+            Points = "{points} SP", Invested = "{spent} / {total} SP",
+            Rank = "Rank {rank} / {max}", Price = "{cost} SP", Mastered = "Mastered",
+            Current = "Current rank", Next = "Next rank", First = "First rank",
+            Requires = "Requires", Requirement = "{skill} · Rank {rank}", Unlocked = "Available from level 1",
+            Learn = "Learn · {cost} SP", Upgrade = "Upgrade · {cost} SP", Locked = "Requirements not met",
+            Missing = "Need {points} more SP", Reset = "Reset skills", Cancel = "Cancel",
+            ResetTitle = "Reset all skills?", Refund = "Return {points} SP from all branches. This clears every learned rank.",
+            Pay = "Pay {currency}{amount}", ResetCost = "Reset cost · {currency}{amount}",
+            ResetAmount = "{currency}{amount}", NoCost = "Free",
+            CompareResets = "{branch} · {cost}     /     All skills · {total}",
+            Loading = "Loading skills…", Pending = "Saving…", Retry = "Retry",
+            Learned = "{skill} reached rank {rank}.", Cleared = "All skill points returned.",
+            Empty = "You have no skills to reset.", Funds = "You cannot afford this reset.",
+            State = "You must be alive and out of jail to change skills.",
+            Wait = "Please wait before trying again.", Timeout = "No response. Reload your skills to continue.",
+            Changed = "Your skills changed. Review them and try again.",
+            Unavailable = "Skills are unavailable. Try again shortly.",
+            Failed = "Could not save your skills. No changes were made.",
+
+            BranchReset = "Reset branch", BranchTitle = "Reset {branch}?", Free = "Confirm free reset",
+            BranchRefund = "Return {points} SP from {branch}. Other branches stay unchanged.",
+            BranchCleared = "Branch points returned.", LockedCombat = "Wait {seconds} s after combat.",
+            FreeRevision = "Balance update · One free full reset available",
+            Swapped = "Loadout updated.", Full = "Unequip a technique or mastery to make room.",
+            Equip = "Equip", Unequip = "Unequip", EnableMastery = "Mastery on", DisableMastery = "Mastery off",
+            Slots = "Techniques {used}/{max}   ·   Masteries {active}/{limit}",
+            Ready = "Ready", Inactive = "Unequipped", Active = "Equipped", Mastery = "Mastery",
+            Countdown = "{seconds} s", Remaining = "Active · {seconds} s", Stacks = "{count} stacks",
+            Shield = "{amount} shield", InBranch = "Spend 14 SP in this branch",
+            PassiveCost = "Spend 7 SP on branch passives", Suspended = "Suspended",
+            OverBudget = "Skills paused. Regain the required levels or reset all skills for free.",
+            KillRule = "Kill bonuses apply once per enemy every 60 s. Up to 25 HP per hit, including kills.",
+            Technique = "Technique", Techniques = "Techniques", Mechanics = "Passives",
+            Joined = "{first} {next}", Status = "{mode} · {state}", SlotLabel = "{skill} · {rank}",
+            Passive = "Passive", SlotHint = "Select the bottom node in a branch to change its technique.",
+            Cooldown = "Cooldown · {seconds} s", PassiveRank = "Rank {rank}",
+            MasteryPath = "Mastery requires both paths", Capped = "{label} · Cap reached",
+            LimitWarning = "This bonus may hit a cap when other effects apply.",
+            Limits = "Skill caps · Run +30% · Jump +35% · HP 150 · PvP +40% / −35% · Structures +100%",
+            --- The build summary shows only learned skills and groups effects with matching conditions.
+            Summary = {
+                Open = "Summary", Back = "Skill tree", Title = "Build summary",
+                Empty = "No skills learned yet", Hint = "Spend skill points in the tree to see your bonuses and penalties.",
+                Bonus = "Bonus", Penalty = "Penalty", Stacking = "When several rows apply, their percentages multiply.",
+                Positive = "+{amount}", Negative = "−{amount}", Percent = "{value}%", Seconds = "{value} s",
+                Source = "{skill} {value}", Scope = "{target} · {condition}",
+                Base = "Base", WithSkills = "With skills", Change = "Change", Arrow = "→",
+                MovementTitle = "{section} · units/s", DamageTitle = "{section} · per 100 damage, row only",
+
+                --- Filter labels and section headings distinguish outgoing and incoming changes.
+                Sections = {
+                    All = "All", Movement = "Movement", Vitals = "Survival", Abilities = "Abilities",
+                    Techniques = "Techniques", Mechanics = "Passive abilities",
+                    DamageDealt = "Damage dealt", DamageTaken = "Damage taken"
+                },
+
+                --- Stat labels specify the units and timing of non-damage bonuses.
+                Stats = {
+                    RunSpeed = "Run speed", WalkSpeed = "Walk speed", SlowWalkSpeed = "Slow walk speed",
+                    CrouchedWalkSpeed = "Crouched walk speed", LadderClimbSpeed = "Ladder speed", JumpPower = "Jump power",
+                    SpawnHealth = "Starting and maximum HP on spawn", SpawnArmor = "Starting armor on spawn",
+                    MaxArmor = "Armor capacity on spawn", RecoveryHaste = "Recovery delay after combat",
+                    HealthRegen = "HP every 5 s out of combat", SecondWind = "HP per 5 s out of combat below 50% HP",
+                    ArmorRegen = "Armor every 5 s out of combat", ArmorReserve = "Armor recovery cap",
+                    KillHealth = "HP per player kill", MeleeKillHealth = "HP per melee player kill",
+                    MeleeKillArmor = "Armor per melee player kill"
+                },
+
+                --- The other participant is the victim for dealt damage and the attacker for taken damage.
+                Targets = {
+                    Any = "Any source", Players = "Players", Self = "Self", Props = "Physics props",
+                    Equipment = "Entities", Monsters = "NPCs and NextBots"
+                },
+
+                --- Each key corresponds to a shared damage predicate in the skill catalog.
+                Conditions = {
+                    Always = "All hits", Shock = "Electric shock", Blast = "Explosions",
+                    Melee = "Melee", Fall = "Falls", Crush = "Crushing impacts", Fire = "Burns",
+                    Toxic = "Poison or acid", Drown = "Drowning", Adjacent = "Within 150 units",
+                    Close = "Within 300 units", Far = "900+ units away", Distant = "1,500+ units away",
+                    Crouching = "While crouched", Concealed = "While crouched, 900+ units away",
+                    Critical = "Your HP below 30%", Wounded = "Target below 25% HP", Large = "Target with 250+ max HP",
+                    Weak = "Target below 30% HP", Equipment = "BaseWars equipment", Electric = "Electrical equipment",
+                    Damaged = "BaseWars gear at ≤50% durability", ArmoredBullet = "Bullets while you have armor",
+                    FarBullet = "Bullets at 900+ units", Plated = "Bullets against 35+ armor", Sunder = "Melee against armor",
+                    Healthy = "Bullets against targets above 90% HP", BloodRush = "Melee while below 50% HP",
+                    FastBullet = "Bullets while grounded at 180+ u/s", Steady = "Bullets while grounded below 20 u/s"
+                }
+            },
+
+            --- Branch titles on the skill tree navigation strip.
+            Branches = {
+                bulwark = "Bulwark", assault = "Assault", scout = "Scout", raider = "Raider",
+                ranger = "Ranger", survival = "Survival", brawler = "Brawler", engineer = "Engineer"
+            },
+
+            --- Stable node IDs keep translated names separate from saved grants.
+            Names = {
+                vitality = "Vitality", plating = "Plating", reinforced = "Reinforced", heavyweight = "Heavyweight",
+                tolerance = "Pain Tolerance", steel_core = "Steel Core", last_reserve = "Last Stand", fortress = "Fortress",
+                advance = "Advance", point_blank = "Point Blank", charge = "Momentum", last_mag = "Last Magazine",
+                evasion = "Evasion", combat_rush = "Combat Rush", adrenaline = "Adrenaline", overdrive = "Overdrive",
+                quick_step = "Quick Step", sprinter = "Sprinter", spring = "Spring", parkour = "Parkour",
+                roll = "Roll", escape = "Escape", stride = "Momentum Runner", double_jump = "Double Jump",
+                demolition = "Demolition", sabotage = "Sabotage", shrapnel = "Shrapnel", demolition_expert = "Demolition Expert",
+                emp = "EMP", breach_signal = "Breach", blast_suit = "Blast Suit", weakness = "Structural Weakness",
+                long_shot = "Long Shot", steady_aim = "Steady Aim", cover = "Cover", first_blood = "First Blood",
+                head_refill = "Deadeye", piercer = "Piercer", relocation = "Relocation", mark = "Hunter's Mark",
+                recovery = "Recovery", first_aid = "First Aid", second_chance = "Second Chance", field_repair = "Armor Repair",
+                adaptation = "Adaptive Resistance", reserve = "Reserve", field_medicine = "Field Medicine", emergency = "Emergency Recovery",
+                heavy_hand = "Heavy Hand", guard = "Guard", counter = "Counterattack", thick_skin = "Thick Skin",
+                lunge = "Lunge", executioner = "Executioner", vampire = "Vampire", combo = "Combo",
+                service = "Service Reach", insulated = "Insulated", economy = "Efficient Repairs", battery = "Emergency Battery",
+                reinforce = "Reinforcement", failsafe = "Failsafe", grounding = "Grounding", repair = "Field Repair"
+            },
+
+            --- Passive descriptions display the cumulative value. Technique ranks add behavior in order.
+            Descriptions = {
+                vitality = "+{amount} max HP and starting HP on your next spawn.",
+                plating = "+{amount} armor on your next spawn.",
+                reinforced = "Take {amount}% less blast damage.",
+                heavyweight = "Reduce knockback by {amount}%.",
+                tolerance = "Spread {amount}% of incoming enemy damage over the next 5 s.",
+                steel_core = "+{amount} armor capacity on your next spawn and +{extra} to the Armor Repair limit.",
+                last_reserve = "Crossing below 25% HP grants {amount} temporary armor for 6 s. 90 s cooldown.",
+                --- Each rank describes the additional behavior of fortress.
+                fortress = {
+                    "Crouch for 1 s to block 20 frontal damage for up to 4 s. Standing ends it. 20 s cooldown.",
+                    "Crouch for 1 s to block 35 frontal damage for up to 4 s. Standing ends it. 20 s cooldown.",
+                    "Share up to 20 shield points with allies directly behind you. Each ally can receive 20 total per 4 s."
+                },
+                advance = "Run {amount}% faster.",
+                point_blank = "Deal {amount}% more damage to players within 300 units.",
+                charge = "After sprinting for 2 s, your next hit within 300 units deals {amount}% more damage.",
+                last_mag = "The final 20% of magazines holding at least 5 rounds deals {amount}% more bullet damage to players.",
+                evasion = "Take {amount}% less bullet damage while moving at 180 u/s or faster on the ground.",
+                combat_rush = "Destroy a 50+ HP enemy prop after dealing at least 25% of its HP to gain +{amount}% run speed for 3 s. 10 s cooldown.",
+                adrenaline = "Restore {amount} HP when you kill an enemy player.",
+                --- Each rank describes the additional behavior of overdrive.
+                overdrive = {
+                    "A player kill gives +15% run speed for 4 s. 15 s cooldown after it ends.",
+                    "A player kill gives +15% run speed for 4 s and reloads 30% of your magazine from reserves. 15 s cooldown after it ends.",
+                    "Each further kill adds 2 s, up to 10 s from activation."
+                },
+                quick_step = "Walk {amount}% faster.",
+                sprinter = "Run {amount}% faster.",
+                spring = "+{amount}% jump power.",
+                parkour = "Step over obstacles {amount} units higher.",
+                roll = "Tap crouch within 0.3 s before landing to reduce fall damage by {amount}%.",
+                escape = "Enemy damage that puts you below 30% HP gives +{amount}% run speed for 3 s. 60 s cooldown.",
+                stride = "Build up to +{amount}% run speed over 4 s of continuous sprinting.",
+                --- Each rank describes the additional behavior of double jump.
+                double_jump = {
+                    "After jumping from the ground, jump again for 60% power before falling faster than 300 u/s. 8 s cooldown.",
+                    "After jumping from the ground, jump again for 80% power before falling faster than 300 u/s. 5 s cooldown.",
+                    "Also dash 220 units/s in your movement direction on the air jump."
+                },
+                demolition = "Deal {amount}% more damage to physics props.",
+                sabotage = "Deal {amount}% more damage to BaseWars equipment.",
+                shrapnel = "Deal {amount}% more blast damage to props.",
+                demolition_expert = "Blasts split {amount}% of actual damage among up to 3 nearest visible enemy props within 160 units. Once per second.",
+                emp = "Disable enemy equipment when it drops below 30% HP for {amount} s. 45 s per device.",
+                breach_signal = "Destroy a 50+ HP enemy prop after dealing at least 25% of its HP to mark the breach for your faction for {amount} s.",
+                blast_suit = "Take {amount}% less damage from your own explosions.",
+                --- Each rank describes the additional behavior of weakness.
+                weakness = {
+                    "Hit a structure 3 times, less than 5 s apart. The next hit within 6 s deals +30%. 10 s per target and faction.",
+                    "Hit a structure 3 times, less than 5 s apart. The next hit within 6 s deals +50%. 10 s per target and faction.",
+                    "Faction members can consume the exposed weakness for +50% damage."
+                },
+                long_shot = "Deal {amount}% more bullet damage to players at 900 units or more.",
+                steady_aim = "Deal {amount}% more bullet damage to players when grounded and moving below 20 u/s.",
+                cover = "Take {amount}% less damage from players at 900 units or more.",
+                first_blood = "After 10 s without combat or shooting, your first shot deals {amount}% more damage to players.",
+                head_refill = "A damaging headshot loads 1 reserve round outside the final 20% of a 5+ round magazine. {amount} s cooldown.",
+                piercer = "Deal {amount}% more bullet damage to players with at least 35 armor.",
+                relocation = "An enemy kill at 900+ units gives +10% run speed for {amount} s.",
+                --- Each rank describes the additional behavior of mark.
+                mark = {
+                    "Aim at a player for 1.5 s to mark them for 6 s. Losing sight leaves only the last position.",
+                    "Aim for 0.75 s to mark a player for 6 s. Deal +8% damage to that target. Cover hides their movement.",
+                    "Share the mark with faction members. They deal +4% to that target."
+                },
+                recovery = "Restore {amount} HP every 5 s after 15 s out of combat.",
+                first_aid = "Start recovery {amount} s sooner after combat.",
+                second_chance = "Survive a lethal enemy hit of up to {amount} immediate damage with 1 HP and clear deferred damage. 5 min cooldown.",
+                field_repair = "Recover {amount} armor every 5 s out of combat. Base limit 25, raised by Reserve and Steel Core. Resets remove unused grants.",
+                adaptation = "Repeated hits of the same type within 5 s build up to {amount}% resistance.",
+                reserve = "Raise the Armor Repair recovery limit by {amount} armor.",
+                field_medicine = "Share {amount}% of your HP recovery with the nearest ally within 300 units. Both must be out of combat. Each ally can receive 3 HP per 5 s.",
+                --- Each rank describes the additional behavior of emergency.
+                emergency = {
+                    "Below 35% HP after an enemy hit, avoid further hits for 3 s to recover 15 HP. 60 s cooldown.",
+                    "Below 35% HP after an enemy hit, avoid further hits for 3 s to recover 30 HP. 60 s cooldown.",
+                    "Also restore 15 armor and cleanse one removable negative effect."
+                },
+                heavy_hand = "Deal {amount}% more melee damage to players.",
+                guard = "Take {amount}% less club and slash damage.",
+                counter = "After taking an enemy melee hit, your next melee hit within 3 s deals +{amount}% damage. 3 s cooldown.",
+                thick_skin = "Take {amount}% less damage from players within 150 units.",
+                lunge = "While grounded, attack an enemy within 220 units with ready fists, a crowbar or a stunstick to lunge at {amount} u/s. 12 s cooldown.",
+                executioner = "Killing a player below 15% HP with a melee hit restores {amount} armor.",
+                vampire = "Restore {amount} HP when you kill another player in melee.",
+                --- Each rank describes the additional behavior of combo.
+                combo = {
+                    "Consecutive melee hits on one player give +5% per stack, up to 3. Expires after 2 s.",
+                    "Consecutive melee hits on one player give +5% per stack, up to 5. Expires after 2 s.",
+                    "The fifth damaging hit consumes all stacks, knocks the enemy back and restores 15 HP."
+                },
+                service = "Crouch and hold use to reinforce one owned prop by 4% until upgraded. Extend service range by {amount} units from 120.",
+                insulated = "Take {amount}% less shock damage.",
+                economy = "Save {amount}% on the $1 per HP field repair cost. Fractional savings carry over to future repairs.",
+                battery = "Keep your equipment running for {amount} s after power loss. 90 s cooldown per device.",
+                reinforce = "Crouch and hold use to add {amount}% temporary HP to up to 5 of your props. Replaces the Service Reach bonus.",
+                failsafe = "Your electrical equipment shuts down below 15% HP. A later destruction blast deals {amount}% less damage.",
+                grounding = "Take {amount}% less damage from equipment sparks and destruction blasts.",
+                --- Each rank describes the additional behavior of repair.
+                repair = {
+                    "Crouch and hold use to repair your equipment for 3% HP/s at $1 per HP. Requires 10 s without damage. One repair per device per second.",
+                    "Crouch and hold use to repair 5% HP/s at $1 per HP after 10 s without damage. One repair per device per second. Allies must grant Tool Gun access.",
+                    "Repair up to 2 additional nearby devices at half speed."
+                }
+            }
+        },
+
         --- F4 code redemption, referral progress and private server responses.
         Rewards = {
             Category = "Promo codes",
@@ -979,6 +1207,29 @@ BW.Config = {
         ClickSound = "garrysmod/ui_click.wav",
         SuccessSound = "buttons/button9.wav",
         ErrorSound = "buttons/button10.wav"
+    },
+
+    --- Server-authoritative F4 skill purchases. A full reset refunds all spent points together.
+    Skills = {
+        Message = "bw_Skills",
+        TechniqueMessage = "bw_Techniques",
+        Revision = 3, -- Increase after a global balance change to grant one full refund to existing builds.
+        ResetBase = 5000, -- Whole currency units charged once per full reset.
+        ResetPerPoint = 25, -- Additional currency units per refunded skill point.
+        BranchBase = 1000, -- Fixed price for refunding one branch.
+        BranchPerPoint = 25, -- Price per point in that branch.
+        FreeThrough = 20, -- Inclusive level limit for unlimited free refunds.
+        CombatLock = 30, -- Seconds before changing a loadout or resetting skills after combat.
+        Slots = 3, -- Number of learned techniques that can run together.
+        Masteries = 2, -- Number of equipped techniques that can use rank three together.
+        --- Maximum factors for skill bonuses, excluding outside effects and flat shield absorption.
+        Limits = {
+            RunSpeed = 1.30, JumpPower = 1.35, Health = 150,
+            PlayerDamage = 1.40, StructureDamage = 2, IncomingPlayerDamage = 0.65
+        },
+        RecoveryDelay = 15, -- Seconds out of combat before recovery starts without First Aid.
+        MinRecoveryDelay = 11, -- Earliest recovery tick in seconds, even with faster recovery.
+        ArmorRecoveryCap = 25 -- Armor restored up to this limit before Reserve.
     },
 
     --- Hide disabled F4 tabs and reject their requests on the server. Disable both to hide the category.
