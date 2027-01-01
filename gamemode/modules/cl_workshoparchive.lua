@@ -81,7 +81,7 @@ end
 local function compatible(path)
     -- These models are absent from the server's precache. Probe them with a temporary local entity.
     local probe = ClientsideModel(path)
-    if not IsValid(probe) then return end
+    if not probe or not IsValid(probe) then return end
     probe:SetNoDraw(true)
     local ok = probe:LookupBone("ValveBiped.Bip01_Head1") ~= nil
         and probe:LookupBone("ValveBiped.Bip01_Pelvis") ~= nil

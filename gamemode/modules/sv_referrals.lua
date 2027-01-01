@@ -33,13 +33,13 @@ local function notify(id, amount)
     if not IsValid(ply) then return end
     --- The notify dependency is active for every connected recipient.
     ---@cast ply BWReferralPlayer
-    ply:Notify(BW.NotifyType.Success, string.Interpolate(BW.Config.Text.Rewards.Invite.Payout, { amount = amount }))
+    ply:Notify(BW.NotifyType.Success, string.Interpolate(BW.TextFor(ply).Rewards.Invite.Payout, { amount = amount }))
 end
 
 local function complete(id, row, seconds)
     if not row or row.paid ~= 0 or seconds - row.started < row.required then return end
-    local guest, guestText = BW.ReferralReward("Guest")
-    local inviter, inviterText = BW.ReferralReward("Inviter")
+    local guest, guestText = BW.ReferralReward("Guest", player.GetBySteamID64(id))
+    local inviter, inviterText = BW.ReferralReward("Inviter", player.GetBySteamID64(row.inviter))
     local ok, err = db:GrantRewards({
         [id] = guest, [row.inviter] = inviter
     }, "Referral", function(store)
@@ -80,7 +80,7 @@ end
 ---@return string message # Localized feedback or an empty string for a status request.
 ---@return table? status # Own code, invitation counts and playtime progress on success.
 function MODULE:Request(ply, code)
-    local text, cfg = BW.Config.Text.Rewards, BW.Config.Rewards.Referrals
+    local text, cfg = BW.TextFor(ply).Rewards, BW.Config.Rewards.Referrals
     if not cfg.Enabled then return false, text.Unavailable end
     local id, seconds = ply:SteamID64(), playtime:Checkpoint(ply)
     if not seconds then return false, text.NotReady end

@@ -31,7 +31,7 @@ end
 local function receive(bits, ply)
     if not IsValid(ply) or not ply:IsPlayer() or ply:IsBot() or not ply:IsFullyAuthenticated() then return "denied" end
     if bits < 56 or bits > 8192 or bits % 8 ~= 0 then return "invalid" end
-    local now, text = RealTime(), BW.Config.Text.Rewards
+    local now, text = RealTime(), BW.TextFor(ply).Rewards
     local limit = limits[ply]
     if not limit then
         limit = {}
@@ -65,7 +65,7 @@ local function receive(bits, ply)
     if bytes * 8 ~= bits then return "invalid" end
     if action ~= "info" and action ~= "list" then
         if BW.IsJailed(ply) then
-            reply(ply, id, false, BW.Config.Text.Admin.Jailed)
+            reply(ply, id, false, BW.TextFor(ply).Admin.Jailed)
             return "denied"
         end
         local code = string.Trim(args[1]):upper()

@@ -105,7 +105,7 @@ local function decodeFit(data)
         for value in data:gmatch("%-?%d+") do
             if i > 10 then break end
             if i ~= 8 or value ~= "-1" then
-                values[i] = math.Clamp(tonumber(value), MODULE:FitBounds(i))
+                values[i] = math.Clamp(tonumber(value) or 0, MODULE:FitBounds(i))
             end
             i = i + 1
         end
@@ -130,7 +130,7 @@ end
 ---@return string? key # Layer key, or nil if full or unavailable.
 ---@return boolean worn # True only if this exact item occupies the returned layer.
 function MODULE:GetLayer(ply, id)
-    local item, free = items[id]
+    local item, free = items[id], nil
     if not item or not isPlayer(ply) then return nil, false end
     for _, key in ipairs(self.Layers[item.Slot]) do
         local current = self:GetEquipped(ply, key)
@@ -142,9 +142,10 @@ end
 
 --- Formats a coin amount using the configured separator and currency labels. Shared.
 ---@param value integer # Whole number of coins to display.
+---@param ply? Player # Intended reader on the server. Defaults to English there and the local language on clients.
 ---@return string label # Localized balance with the singular or plural currency name.
-function MODULE:FormatCoins(value)
-    local t = BW.Config.Text.Cosmetics
+function MODULE:FormatCoins(value, ply)
+    local t = BW.TextFor(ply).Cosmetics
     return string.Interpolate(value == 1 and t.Single or t.Balance, {
         amount = string.Comma(value, BW.Config.Economy.Separator)
     })
@@ -205,6 +206,30 @@ if SERVER then
         return fit and id .. "|" .. fit or id
     end
 
+    --- Captures the visible, stationary layers without retaining a reference to the wearer. Server only.
+    ---@param ply Player # Player whose equipped items and saved fitting adjustments are copied.
+    ---@param limit integer # Maximum bytes available in the receiving entity's string fields.
+    ---@return string outfit # Complete slot selections, empty without a loaded wardrobe or visible models.
+    function MODULE:CaptureOutfit(ply, limit)
+        local state = self.State[ply]
+        if not state or not settings.Enabled then return "" end
+        local selections, size = {}, 0
+        for slot, id in pairs(state.selected) do
+            local item = items[id]
+            -- A stationary projection never produces movement samples for trails.
+            if item and item.Model and item.Slot == baseSlots[slot] then
+                local value = slot .. "=" .. self:PackSelection(ply, id) .. ";"
+                if size + #value > limit then
+                    BW.Log.warn("[Cosmetics] Projection outfit exceeds", limit, "bytes")
+                    break
+                end
+                size = size + #value
+                selections[#selections + 1] = value
+            end
+        end
+        return table.concat(selections)
+    end
+
     local function publish(ply, slot, id)
         local key = prefix .. slot
         local value = ""
@@ -221,7 +246,7 @@ if SERVER then
         local key = ownership:GetKey(ply)
         local rows = key and (ply:IsBot() and {} or database:Query(selectRows, { key }))
         local fits = rows and (ply:IsBot() and {} or database:Query(selectFits, { key }))
-        if not fits then
+        if not rows or not fits then
             -- Authentication can finish after PlayerInitialSpawn. Retry only outstanding loads.
             if not next(pending) then
                 mod:Timer("RetryLoads", BW.Config.Database.RetryInterval, 1, function(active)
@@ -402,6 +427,7 @@ local function selectVisual(equipped, slot, value)
     local visual = previous or { id = id, item = item, anchor = anchor }
     visual.offset, visual.angles, visual.value = offset, angles, value
     visual.color = (item.Trail or rgb ~= nil) and MODULE:GetTint(id, rgb) or nil
+    if id == "combat_helmet" then visual.color = BW.Config.Palette.LightGreen end
     if item.Trail then
         local base = item.Lifetime or 0.5
         visual.width = (item.Width or 8) * factor
@@ -422,6 +448,9 @@ end
 local function prepare()
     for ply in pairs(visuals) do release(ply) end
     configure()
+    -- This client-only layer leaves all three wearable head slots available.
+    if items.combat_helmet then baseSlots.helmet = "head" end
+    if items.combat_antiscan then baseSlots.antiscan = "waist" end
     materials, keys = {}, {}
     for _, item in pairs(items) do
         for _, slot in ipairs(MODULE.Layers[item.Slot]) do keys[prefix .. slot] = slot end
@@ -473,14 +502,15 @@ end
 
 local function drawModel(visual, pos, angles)
     local model = visual.model
-    if not IsValid(model) then
+    if not model or not IsValid(model) then
         if visual.retry and visual.retry > CurTime() then return end
-        model = ClientsideModel(visual.item.Model)
-        if not IsValid(model) then
+        local created = ClientsideModel(visual.item.Model)
+        if not created or not IsValid(created) then
             visual.retry = CurTime() + 5
             BW.Log.warn("[Cosmetics] Cannot create model", visual.item.Model)
             return
         end
+        model = created
         visual.model = model
         model:SetNoDraw(true)
         model:SetModelScale(visual.scale, 0)
@@ -488,6 +518,7 @@ local function drawModel(visual, pos, angles)
     model:SetPos(pos)
     model:SetAngles(angles)
     model:SetupBones()
+    if visual.id == "combat_helmet" then visual.seen = CurTime() end
     local color = visual.color
     if not color then
         model:DrawModel()
@@ -617,6 +648,52 @@ function MODULE:DrawPreview(ent)
     if IsValid(ent) and visuals[ent] then drawOutfit(ent, visuals[ent]) end
 end
 
+--- Draw the decoy's frozen layers using the same fitting and distance rules as a player. Client only. Returns nothing.
+---@param ent BWHologram # Already drawn body whose bones and attachments are ready for accessories.
+---@param flags number # Studio flags from the current opaque render pass.
+function MODULE:DrawHologram(ent, flags)
+    if not settings.Enabled or bit.band(flags or 0, depthPasses) ~= 0 or halo.RenderedEntity() == ent then return end
+    local equipped = visuals[ent]
+    if equipped and not next(equipped) then return end
+    local range = BW.Graphics and math.min(settings.MaxDist, BW.Graphics.Values.Cosmetics) or settings.MaxDist
+    local origin = ent:GetPos()
+    if range <= 0 or EyePos():DistToSqr(origin) > range * range then return end
+    if not equipped then
+        local outfit = ent:GetOutfitA() .. ent:GetOutfitB() .. ent:GetOutfitC()
+        equipped = {}
+        visuals[ent] = equipped
+        for slot, value in outfit:gmatch("([^=;]+)=([^;]+);") do
+            selectVisual(equipped, slot, value)
+        end
+    end
+    drawOutfit(ent, equipped, origin)
+end
+
+-- Reuse the last visible model as short-lived local debris, never a second usable pickup.
+local function dropHelmet(ply, visual)
+    if not visual or visual.id ~= "combat_helmet" or not visual.seen or CurTime() - visual.seen > 0.1 then return end
+    if not IsValid(ply) or not ply:Alive() or ply:IsDormant() or ply:GetNoDraw()
+        or BW.IsHidden(ply) or ply:GetNWBool("BW_IsInvis") then return end
+    if BW.Graphics and BW.Graphics.Values.Effects <= 0 then return end
+    local model = visual.model
+    if not IsValid(model) or not model:PhysicsInitBox(model:GetModelBounds()) then return end
+    local body = model:GetPhysicsObject()
+    if not IsValid(body) then return end
+    visual.model = nil
+    model:SetCollisionGroup(COLLISION_GROUP_DEBRIS)
+    model:SetColor(visual.color)
+    model:SetNoDraw(false)
+    body:Wake()
+    body:SetVelocity(ply:GetVelocity() - ply:GetForward() * 80 + vector_up * 130)
+    body:AddAngleVelocity(VectorRand() * 400)
+    SafeRemoveEntityDelayed(model, 3)
+end
+
+local function headgear(ply, equipped, hits)
+    if hits <= 0 then dropHelmet(ply, equipped.helmet) end
+    selectVisual(equipped, "helmet", hits > 0 and "combat_helmet" or nil)
+end
+
 local function drawPlayer(ply, flags, trailsOnly)
     if not next(keys) or not settings.Enabled or not positive(settings.MaxDist) then return end
     local equipped = visuals[ply]
@@ -640,6 +717,8 @@ local function drawPlayer(ply, flags, trailsOnly)
         equipped = {}
         visuals[ply] = equipped
         for key, slot in pairs(keys) do selectVisual(equipped, slot, ply:GetNW2String(key, "")) end
+        headgear(ply, equipped, ply:GetNW2Int("bw_HelmetHits", 0))
+        selectVisual(equipped, "antiscan", ply:GetNW2Bool("bw_AntiScan", false) and "combat_antiscan" or nil)
         if not next(equipped) then return end
     end
     drawOutfit(ply, equipped, origin, trailsOnly)
@@ -659,8 +738,18 @@ function MODULE:Init()
     end)
     self:Hook("EntityNetworkedVarChanged", function(_, ent, name, _, value)
         -- The engine still returns the previous value inside this hook.
+        local equipped = visuals[ent]
+        if not equipped then return end
+        if name == "bw_HelmetHits" then
+            headgear(ent, equipped, value or 0)
+            return
+        end
+        if name == "bw_AntiScan" then
+            selectVisual(equipped, "antiscan", value and "combat_antiscan" or nil)
+            return
+        end
         local slot = keys[name]
-        if slot and visuals[ent] then selectVisual(visuals[ent], slot, value) end
+        if slot then selectVisual(equipped, slot, value) end
     end)
     self:Hook("EntityRemoved", function(_, ent) release(ent) end)
     self:Hook("OnReloaded", function()

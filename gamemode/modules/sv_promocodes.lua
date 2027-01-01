@@ -19,7 +19,7 @@ local items = {}
 
 -- Only authorized groups supply class IDs. Track new objects for rollback.
 function items.Entity(ply, class, issued)
-    local text = BW.Config.Text.Rewards
+    local text = BW.TextFor(ply).Rewards
     local pos = pickups:GetDropPosition(ply)
     if not pos then return false, text.NoSpace end
     local ent = ents.Create(class)
@@ -36,7 +36,7 @@ function items.Entity(ply, class, issued)
 end
 
 function items.Weapon(ply, class, issued)
-    local text = BW.Config.Text.Rewards
+    local text = BW.TextFor(ply).Rewards
     if not class:match("^weapon_") and not weapons.GetStored(class) then return false, text.NoItem end
     if ply:HasWeapon(class) then return false, text.HasWeapon end
     -- Do not credit reserve ammo that could survive a failed SQLite commit.
@@ -54,8 +54,8 @@ local function number(value, min, max)
 end
 
 -- Verify stored types too, since the configured set of reward handlers can change.
-local function rewards(input)
-    local text = BW.Config.Text.Rewards
+local function rewards(ply, input)
+    local text = BW.TextFor(ply).Rewards
     if type(input) ~= "table" then return nil, text.Manage.Invalid end
     local result, credits, known, duration = {}, {}, {}, 0
     for _, spec in ipairs(BW.Config.Rewards.PromoCodes.Types) do
@@ -75,9 +75,9 @@ local function rewards(input)
                 if type(raw) ~= "string" or not admin.Roles or not admin.Roles[raw] then return nil, text.Manage.InvalidRole end
                 result.Role = raw
             elseif id == "RoleDuration" then
-                if type(raw) ~= "string" or #raw > 64 or raw:find("%c") then return nil, BW.Config.Text.Admin.InvalidTime end
+                if type(raw) ~= "string" or #raw > 64 or raw:find("%c") then return nil, BW.TextFor(ply).Admin.InvalidTime end
                 duration = commands:ParseDuration(raw)
-                if not duration then return nil, BW.Config.Text.Admin.InvalidTime end
+                if not duration then return nil, BW.TextFor(ply).Admin.InvalidTime end
                 if duration > 0 then result.RoleDuration = raw:match("^%d+$") and tonumber(raw) .. "m" or raw end
             elseif items[id] and type(raw) == "string" and #raw <= 64 and raw:match("^[%w_][%w_%.%-]*$") then
                 result[id] = raw
@@ -94,18 +94,18 @@ local function rewards(input)
     return result, nil, credits, duration
 end
 
-local function describe(values)
-    local text, economy = BW.Config.Text.Rewards, BW.Config.Economy
+local function describe(ply, values)
+    local text, economy = BW.TextFor(ply).Rewards, BW.Config.Economy
     local parts = {}
     for _, spec in ipairs(BW.Config.Rewards.PromoCodes.Types) do
         local value = values[spec.ID]
         if value and spec.ID ~= "RoleDuration" then
             if spec.Field then value = string.Comma(value, economy.Separator) end
             if spec.Field == "Money" then
-                value = string.Interpolate(BW.Config.Text.HUD.Balance, { currency = economy.Currency, amount = value })
+                value = string.Interpolate(BW.TextFor(ply).HUD.Balance, { currency = economy.Currency, amount = value })
             elseif spec.ID == "Role" then
                 value = string.Interpolate(text.RoleGrant, {
-                    role = value, duration = values.RoleDuration or BW.Config.Text.Admin.Forever
+                    role = value, duration = values.RoleDuration or BW.TextFor(ply).Admin.Forever
                 })
             end
             parts[#parts + 1] = string.Interpolate(spec.Field and text.Reward or text.Item, {
@@ -117,14 +117,14 @@ local function describe(values)
 end
 
 local function redeem(ply, code)
-    local text, id = BW.Config.Text.Rewards, ply:SteamID64()
+    local text, id = BW.TextFor(ply).Rewards, ply:SteamID64()
     local rows = db:Query("SELECT * FROM bw_promos WHERE code = ?", { code })
     if not rows then return false, text.Failure end
     local promo = rows[1]
     if not promo or promo.active ~= 1 then return false, text.Unknown end
     if promo.expires > 0 and promo.expires <= os.time() then return false, text.Expired end
     if promo.cap > 0 and promo.used >= promo.cap then return false, text.Full end
-    local values, _, credits, duration = rewards(util.JSONToTable(promo.rewards))
+    local values, _, credits, duration = rewards(ply, util.JSONToTable(promo.rewards))
     if not values or not credits then return false, text.Unknown end
     if credits.Karma then
         local current = db:GetPlayerData(ply, "Karma")
@@ -180,24 +180,26 @@ local function redeem(ply, code)
         return false, rejection or text.Failure
     end
     if publishRole then publishRole() end
-    return true, string.Interpolate(text.Success, { rewards = describe(values) })
+    local achievements = BW.Loader.Modules.achievements
+    if achievements then achievements:Record(ply, "promo") end
+    return true, string.Interpolate(text.Success, { rewards = describe(ply, values) })
 end
 
-local function list(page, message)
+local function list(ply, page, message)
     local rows = db:Query([[SELECT code, rewards, cap, per_player, used, expires, active, created FROM bw_promos
         ORDER BY rowid DESC LIMIT ? OFFSET ?]], { pageSize + 1, (page - 1) * pageSize })
-    if not rows then return false, BW.Config.Text.Rewards.Failure end
+    if not rows then return false, BW.TextFor(ply).Rewards.Failure end
     local more = #rows > pageSize
     rows[pageSize + 1] = nil
     for _, row in ipairs(rows) do
-        row.rewards = describe(util.JSONToTable(row.rewards) or {})
+        row.rewards = describe(ply, util.JSONToTable(row.rewards) or {})
         row.expired = row.expires > 0 and row.expires <= os.time()
     end
     return true, message or "", { rows = rows, page = page, more = more }
 end
 
-local function deleteCode(code, created, page)
-    local text = BW.Config.Text.Rewards
+local function deleteCode(ply, code, created, page)
+    local text = BW.TextFor(ply).Rewards
     if not created or not page then return false, text.Manage.Invalid end
     local stale = false
     local ok = db:Transaction(function(store)
@@ -216,18 +218,18 @@ local function deleteCode(code, created, page)
         local total = db:QueryValue("SELECT count(*) FROM bw_promos")
         page = math.Clamp(page, 1, math.max(1, math.ceil((total or 0) / pageSize)))
     end
-    return list(page, text.Manage.Deleted)
+    return list(ply, page, text.Manage.Deleted)
 end
 
 local function manage(ply, action, args)
-    local cfg, text = BW.Config.Rewards.PromoCodes, BW.Config.Text.Rewards
+    local cfg, text = BW.Config.Rewards.PromoCodes, BW.TextFor(ply).Rewards
     local labels, code = text.Manage, args[1]
     if action == "list" then
         local page = number(args[1], 1, 1000000)
         if not page then return false, labels.Invalid end
-        return list(page)
+        return list(ply, page)
     elseif action == "delete" then
-        return deleteCode(code, number(args[2], 1, 9007199254740991), number(args[3], 1, 1000000))
+        return deleteCode(ply, code, number(args[2], 1, 9007199254740991), number(args[3], 1, 1000000))
     end
     ---@type number? # The first page after creation, or a validated page for edits. Invalid input yields nil.
     local page = 1
@@ -248,7 +250,7 @@ local function manage(ply, action, args)
         if action == "create" then
             local raw = {}
             for i, spec in ipairs(cfg.Types) do raw[spec.ID] = args[i + 4] end
-            local values, issue = rewards(raw)
+            local values, issue = rewards(ply, raw)
             if not values then return false, issue or labels.Invalid end
             if values.Role and not admin:CanIssuePromoRole(ply:SteamID64(), values.Role) then
                 return false, labels.InvalidRole
@@ -270,7 +272,7 @@ local function manage(ply, action, args)
     if db:QueryValue("SELECT changes()") ~= 1 then
         return false, action == "create" and labels.Duplicate or labels.Invalid
     end
-    return list(page, labels.Saved)
+    return list(ply, page, labels.Saved)
 end
 
 --- Redeems a code or processes a protected administration request. Server only.
@@ -281,9 +283,9 @@ end
 ---@return string message # Localized feedback, empty for an unmodified list.
 ---@return table? data # One page of codes for an authorized manager, otherwise nil.
 function MODULE:Request(ply, action, args)
-    if not BW.Config.Rewards.PromoCodes.Enabled then return false, BW.Config.Text.Rewards.Unavailable end
+    if not BW.Config.Rewards.PromoCodes.Enabled then return false, BW.TextFor(ply).Rewards.Unavailable end
     if action == "redeem" then return redeem(ply, args[1]) end
-    if not BW.Config.Rewards.PromoCodes.CanManage(ply) then return false, BW.Config.Text.Rewards.Denied end
+    if not BW.Config.Rewards.PromoCodes.CanManage(ply) then return false, BW.TextFor(ply).Rewards.Denied end
     return manage(ply, action, args)
 end
 

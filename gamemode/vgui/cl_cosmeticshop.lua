@@ -1,4 +1,8 @@
 ---@class BWCosmeticPage : EditablePanel # Shared F4 catalog, personal inventory and local outfit preview.
+---@field Balance? integer # Coin balance, absent while the profile loads.
+---@field Empty boolean # Whether the current catalog filter returned no items.
+---@field PlayerModel string # Model path currently mounted in the wardrobe preview.
+---@field Rotation Angle # Current preview orientation, changed by dragging.
 ---@field Send fun(self: BWCosmeticPage, action: string, id?: string) # Requests a listing or a change to a single item.
 ---@field Cosmetics BWCosmetics # Active client renderer and catalog validator.
 ---@field Models BWWorkshopModels # Validates Workshop links and loads selected models locally.
@@ -19,6 +23,9 @@
 ---@field Worn table<string, string> # Active layer key for each equipped item ID.
 ---@field Outfit table<string, string> # Live IDs and preview selections by layer.
 local PANEL = {}
+---@class BWCosmeticFilter : DButton # Category selector in the cosmetics catalog.
+---@field Caption string # Display label for the selected category.
+
 local ui = BW.MenuUI
 local caption, place, rect = ui.Caption, ui.Place, ui.Rect
 local coin = Material("icon16/coins.png", "smooth")
@@ -348,7 +355,7 @@ local function fitRow(self, axis, y, w, h, trail)
         if key ~= MOUSE_LEFT or self.Request then return end
         dragging = true
         btn:MouseCapture(true)
-        btn:OnCursorMoved()
+        btn:OnCursorMoved(btn:CursorPos())
     end
     bar.OnMouseReleased = function(btn)
         dragging = false
@@ -542,7 +549,7 @@ local function fittingRoom(self, x, w, h)
     view:SetAmbientLight(palette.Gray500)
     view:SetDirectionalLight(BOX_TOP, palette.Gray200)
     view:SetDirectionalLight(BOX_FRONT, palette.Gray100)
-    view:SetDirectionalLight(BOX_RIGHT, palette.DarkTeal)
+    view:SetDirectionalLight(BOX_RIGHT, palette.DarkSky)
     view.PostDrawModel = function(_, ent) self.Cosmetics:DrawPreview(ent) end
     dressModel(self, LocalPlayer())
 
@@ -759,7 +766,7 @@ local function card(self, parent, id, x, y, w, h)
     local amount = custom and BW.Config.Cosmetics.Shop.ModelPrice or item.Price
     local price = ui.Fit(self.Cosmetics:FormatCoins(amount), f.Small, (w - 16) * s)
     local trail = item and item.Trail and self.Cosmetics:GetTrailMaterial(item.Trail)
-    local color = custom and c.Gold or trail and palette[item.Color or "White"] or palette.Sky
+    local color = custom and c.Gold or trail and palette[item.Color or "White"] or c.Accent
     local transition = ui.Transition()
     local thumbnail = item and item.Model or source and self.Models:IsLoaded(source, path) and path
     if thumbnail then
@@ -868,11 +875,12 @@ local function filters(self, width)
         place(btn, s, x, 66, w, 34)
         x = x + w + 5
         local transition = ui.Transition()
+        ---@param button BWCosmeticFilter # Filter button with its localized caption.
         btn.Paint = function(button, wide, tall)
             local active = self.Filter == key
             local color = active and c.Selected or button:IsHovered() and c.Hover or c.Row
             draw.RoundedBox(6 * s, 0, 0, wide, tall, transition(color))
-            caption(button.Caption, f.Small, wide / 2, tall / 2, active and c.Active or c.Muted, TEXT_ALIGN_CENTER)
+            caption(button.Caption, f.Small, wide / 2, tall / 2, active and c.Accent or c.Muted, TEXT_ALIGN_CENTER)
         end
         btn.DoClick = function()
             if self.Filter == key or self.Request then return end
@@ -1018,7 +1026,7 @@ function PANEL:Result(ok, message, selection)
     if ok and action == "list" then
         self.Owned = self.Incoming
         if self.Inventory then grid(self) end
-    elseif ok and action == "inspect" then
+    elseif ok and action == "inspect" and selection then
         if self.Selected == offer and not self.Inventory then
             self.ModelPack, self.ModelIndex = {}, 1
             for path in selection:gmatch("[^|]+") do

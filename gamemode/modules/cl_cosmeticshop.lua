@@ -43,7 +43,7 @@ end
 
 local function receive()
     local request = net.ReadUInt(16)
-    if not IsValid(page) then return end
+    if not page or not IsValid(page) then return end
     if request == 0 then
         local gained, selection = net.ReadBool(), net.ReadString()
         page:OwnershipChanged(selection, gained)
@@ -80,7 +80,7 @@ function MODULE:Init()
     config = BW.Config.Cosmetics
     channel = config.Shop.Message
     net.Receive(channel, receive)
-    local text = BW.Config.Text.Cosmetics
+    local text = BW.TextKeys.Cosmetics
     menu:RegisterCategory("cosmetics", {
         Label = text.Category, Icon = "icon16/user_suit.png", Order = 125, Enabled = enabled,
         Tabs = {

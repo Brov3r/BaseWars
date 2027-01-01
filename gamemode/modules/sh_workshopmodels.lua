@@ -591,6 +591,8 @@ local function loadPack(id, callback)
             if waiting[id] ~= callbacks then return end
             if not path or not handle then return finish(id, nil, "download") end
             if not allowed(id) then return finish(id, nil, "unavailable") end
+            --- A successful DownloadUGC callback provides the opened archive as its second argument.
+            ---@cast handle File
             local extra = math.max(0, handle:Size() - bytes)
             state.bytes = state.bytes + extra
             if state.bytes > BW.Config.WorkshopModels.SessionBytes then return finish(id, nil, "limited") end
@@ -627,6 +629,7 @@ end
 ---@param callback fun(path: string?, reason: string?) # Verified local model path, or nil and an error code.
 function MODULE:Preview(item, callback)
     local id, path = self:ParseKey(item)
+    if not id or not path then return callback(nil, "invalid") end
     loadPack(id, function(pack, reason)
         if not pack then return callback(nil, reason) end
         if not archive:Supports(pack, path) then return callback(nil, "empty") end

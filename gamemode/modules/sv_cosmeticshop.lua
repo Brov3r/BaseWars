@@ -36,7 +36,7 @@ end
 
 local function inventory(ply, request, owner)
     local rows = database:Query("SELECT item FROM bw_cosmetic_inventory WHERE owner = ?", { owner })
-    if not rows then return reply(ply, request, false, BW.Config.Text.Cosmetics.Unavailable) end
+    if not rows then return reply(ply, request, false, BW.TextFor(ply).Cosmetics.Unavailable) end
     local selections = {}
     for _, row in ipairs(rows) do
         if cosmetics:GetShopItem(row.item) then
@@ -44,7 +44,7 @@ local function inventory(ply, request, owner)
         end
     end
     if not modelInventory:Append(owner, selections) then
-        return reply(ply, request, false, BW.Config.Text.Cosmetics.Unavailable)
+        return reply(ply, request, false, BW.TextFor(ply).Cosmetics.Unavailable)
     end
     -- A Workshop key can take 208 bytes with its terminator. Leave room for the packet header.
     local pageSize = 300
@@ -63,7 +63,7 @@ end
 
 -- The buyer pays for a single insert under the final owner's key. No intermediate copy can be equipped or traded.
 local function purchase(buyer, target, balance, id, item)
-    local text = BW.Config.Text.Cosmetics
+    local text = BW.TextFor(buyer).Cosmetics
     if balance < item.Price then return false, text.Funds end
     local owner = target:SteamID64()
     local ok, reason = database:CommitCoinPurchase(buyer, item.Price, function(db)
@@ -74,14 +74,21 @@ local function purchase(buyer, target, balance, id, item)
         if changed ~= 1 then return false, "duplicate" end
         return true
     end)
-    if ok then return true end
+    if ok then
+        local achievements = BW.Loader.Modules.achievements
+        if achievements then
+            achievements:Record(buyer, "cosmetics")
+            if buyer ~= target then achievements:Record(buyer, "gifts") end
+        end
+        return true
+    end
     if reason == "duplicate" then return false, buyer == target and text.Duplicate or text.RecipientOwns end
     BW.Log.error("[CosmeticShop] Purchase failed", buyer:SteamID64(), owner, id, reason)
     return false, text.Failed
 end
 
 local function sell(ply, owner, id)
-    local text = BW.Config.Text.Cosmetics
+    local text = BW.TextFor(ply).Cosmetics
     local amount = cosmetics:GetSellPrice(ply, id)
     if not amount then return false, text.Changed end
     -- Check durable equipment even before the outfit finishes loading. Only one deleted copy earns coins.
@@ -98,11 +105,13 @@ local function sell(ply, owner, id)
         BW.Log.error("[CosmeticShop] Sale failed", owner, id, reason)
         return false, text.Failed
     end
-    return true, string.Interpolate(text.Sale.Sold, { item = text.Items[id], coins = cosmetics:FormatCoins(amount) })
+    local achievements = BW.Loader.Modules.achievements
+    if achievements then achievements:Record(ply, "cosales") end
+    return true, string.Interpolate(text.Sale.Sold, { item = text.Items[id], coins = cosmetics:FormatCoins(amount, ply) })
 end
 
 local function change(ply, owner, balance, action, id, values)
-    local text = BW.Config.Text.Cosmetics
+    local text = BW.TextFor(ply).Cosmetics
     if not ply:Alive() or BW.IsJailed(ply) then return false, text.State end
     local item = cosmetics:GetShopItem(id)
     if not item then return false, text.Changed end
@@ -121,14 +130,17 @@ local function change(ply, owner, balance, action, id, values)
         return sell(ply, owner, id)
     end
     local ok, reason
+    local achievements = BW.Loader.Modules.achievements
     if action == "equip" then
         if not key then return false, text.Full end
         ok, reason = cosmetics:Equip(ply, id)
-    elseif not worn then
+        if ok and achievements and not worn then achievements:Record(ply, "outfit") end
+    elseif not key or not worn then
         -- An old button must never clear or adjust a newer item in the same layer.
         return false, text.Changed
     elseif action == "fit" then
         ok, reason = cosmetics:SaveFit(ply, id, values)
+        if ok and achievements then achievements:Record(ply, "tailor") end
         if ok then return true, text.Saved, cosmetics:PackSelection(ply, id) end
     else
         ok, reason = cosmetics:Unequip(ply, key)
@@ -167,7 +179,7 @@ local function receive(bits, ply)
         return "invalid"
     end
 
-    local now, text = RealTime(), BW.Config.Text.Cosmetics
+    local now, text = RealTime(), BW.TextFor(ply).Cosmetics
     local limit = limits[ply] or {}
     limits[ply] = limit
     local key = action == "list" and "read" or action == "inspect" and "inspect" or "write"
@@ -240,7 +252,7 @@ local function ownershipChanged(ply, id, gained)
 end
 
 local function gift(ply, target, id)
-    local t = BW.Config.Text.Cosmetics
+    local t = BW.TextFor(ply).Cosmetics
     local item = cosmetics:GetShopItem(id)
     if not item then return false, t.Changed end
     local from, to = ply:SteamID64(), target:SteamID64()
@@ -272,21 +284,23 @@ end
 ---@param value string # Positive decimal coin amount or stable cosmetic ID.
 function MODULE:Give(ply, token, kind, value)
     if not IsValid(ply) or not ply:IsPlayer() or ply:IsBot() or not ply:IsFullyAuthenticated() then return end
-    local cfg, t = BW.Config.Cosmetics, BW.Config.Text.Cosmetics
+    local cfg, t = BW.Config.Cosmetics, BW.TextFor(ply).Cosmetics
     local function reject(message) ply:Notify(BW.NotifyType.Error, message) end
     if not cfg.Enabled or not cfg.Shop.Enabled or BW.IsJailed(ply) then return reject(t.Unavailable) end
     local target = recipient(ply, token)
     if not target then return reject(t.Recipient) end
     local balance = database:GetPlayerData(ply, "Coins")
     if not balance or not database:GetPlayerData(target, "Coins") then return reject(t.Unavailable) end
-    local sent, received, values
+    local other = BW.TextFor(target).Cosmetics
+    local sent, received, values, amount
     if kind == "coins" then
         local n = value:match("^%d+$") and tonumber(value)
         if not n or n < 1 or n > 9007199254740991 then return reject(t.Amount) end
         if n > balance then return reject(t.Funds) end
         if not database:TransferPlayerData(ply, target, "Coins", n, "Coin transfer") then return reject(t.Failed) end
-        sent, received = t.CoinsSent, t.CoinsReceived
-        values = { coins = cosmetics:FormatCoins(n) }
+        sent, received = t.CoinsSent, other.CoinsReceived
+        amount = n
+        values = { coins = cosmetics:FormatCoins(n, ply) }
     elseif kind == "purchase" then
         if not ply:Alive() then return reject(t.State) end
         local item = cosmetics:GetShopItem(value)
@@ -294,12 +308,12 @@ function MODULE:Give(ply, token, kind, value)
         local ok, reason = purchase(ply, target, balance, value, item)
         if not ok then return reject(reason) end
         ownershipChanged(target, value, true)
-        sent, received = t.GiftBought, t.GiftReceived
-        values = { item = t.Items[value], coins = cosmetics:FormatCoins(item.Price) }
+        sent, received = t.GiftBought, other.GiftReceived
+        values = { item = t.Items[value], coins = cosmetics:FormatCoins(item.Price, ply) }
     elseif kind == "item" then
         local ok, reason = gift(ply, target, value)
         if not ok then return reject(reason) end
-        sent, received = t.GiftSent, t.GiftReceived
+        sent, received = t.GiftSent, other.GiftReceived
         values = { item = t.Items[value] }
     else
         return reject(t.Unavailable)
@@ -307,6 +321,7 @@ function MODULE:Give(ply, token, kind, value)
     values.player = target:Nick()
     ply:Notify(BW.NotifyType.Success, string.Interpolate(sent, values))
     values.player = ply:Nick()
+    if amount then values.coins = cosmetics:FormatCoins(amount, target) else values.item = other.Items[value] end
     target:Notify(BW.NotifyType.Success, string.Interpolate(received, values))
 end
 

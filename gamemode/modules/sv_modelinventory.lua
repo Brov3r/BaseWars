@@ -65,14 +65,14 @@ end
 ---@param id string # Decimal Workshop item ID.
 ---@param callback fun(ok: boolean, message: string?, paths: string?) # Reports failure or returns the approved paths separated by pipes.
 function MODULE:Inspect(ply, id, callback)
-    local text, price = BW.Config.Text.Cosmetics, BW.Config.Cosmetics.Shop.ModelPrice
+    local text, price = BW.TextFor(ply).Cosmetics, BW.Config.Cosmetics.Shop.ModelPrice
     quotes[ply] = nil
     if not ply:Alive() or BW.IsJailed(ply) then return callback(false, text.State) end
     if (db:GetPlayerData(ply, "Coins") or 0) < price then return callback(false, text.Funds) end
     local owner = ply:SteamID64()
     models:Inspect(ply, id, function(paths, reason)
         if BW.Loader.Modules.modelinventory ~= self or not IsValid(ply) or ply:SteamID64() ~= owner then return end
-        if not paths then return callback(false, BW.Config.Text.WorkshopModels[reason] or text.Unavailable) end
+        if not paths then return callback(false, BW.TextFor(ply).WorkshopModels[reason] or text.Unavailable) end
         if price ~= BW.Config.Cosmetics.Shop.ModelPrice then return callback(false, text.Changed) end
         quotes[ply] = { id = id, price = price }
         callback(true, nil, table.concat(paths, "|"))
@@ -80,7 +80,7 @@ function MODULE:Inspect(ply, id, callback)
 end
 
 local function buy(ply, owner, id, path, item)
-    local text, price = BW.Config.Text.Cosmetics, BW.Config.Cosmetics.Shop.ModelPrice
+    local text, price = BW.TextFor(ply).Cosmetics, BW.Config.Cosmetics.Shop.ModelPrice
     local quote = quotes[ply]
     if not quote or quote.id ~= id or quote.price ~= price or not models:Accepts(id, path, true) then
         return false, text.Changed
@@ -108,10 +108,10 @@ end
 ---@return string? message # Private feedback, absent for silent equipment changes.
 ---@return string? selection # Purchased key for the private inventory, absent for other actions and failures.
 function MODULE:Change(ply, action, item)
-    local text = BW.Config.Text.Cosmetics
+    local text = BW.TextFor(ply).Cosmetics
     if not ply:Alive() or BW.IsJailed(ply) then return false, text.State end
     local id, path = models:ParseKey(item)
-    if not id then return false, text.Changed end
+    if not id or not path then return false, text.Changed end
     local owner = ply:SteamID64()
     if action == "modelbuy" then return buy(ply, owner, id, path, item) end
     local has, err = db:QueryValue(owned, { owner, id, path })
