@@ -25,8 +25,13 @@ function MODULE:Resolve(target, info, damage)
     local players = modules.skillstate
     local state = players and players.State[target]
     if state and state.life.repaying then return damage end
-    if modules.spawnprotection and modules.spawnprotection.State[target] then return damage end
-    if IsValid(attacker) and attacker:IsPlayer() then
+    local shield = modules.spawnprotection
+    --- Keep damage modifiers active for hits that bypass the spawn shield.
+    ---@cast shield BWSpawnProtection, +nil
+    if shield and shield:BlocksDamage(target, info) then return damage end
+    -- Turrets credit their owner for kills but use their installed weapon ratings.
+    local source = info:GetInflictor()
+    if IsValid(attacker) and attacker:IsPlayer() and not (IsValid(source) and source.IsBWTurret) then
         --- Only player attackers have an effect session for outgoing damage.
         ---@cast attacker Player
         local factor
@@ -59,6 +64,7 @@ function MODULE:Resolve(target, info, damage)
         damage = effects:GetValue(target, "DamageTaken", damage, attacker, info, factor)
         if defense then damage = defense:Absorb(target, info, damage) end
     end
+    if modules.defenses then damage = modules.defenses:Absorb(target, info, damage) end
     return math.max(0, damage)
 end
 

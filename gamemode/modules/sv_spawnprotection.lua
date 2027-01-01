@@ -52,10 +52,30 @@ local function protectedLife(mod, ply)
     return shield
 end
 
+--- Checks the current hit without ending protection when a map zone deals damage. Server only.
+---@param target Entity # Entity receiving the hit. Only protected players have a shield.
+---@param info CTakeDamageInfo # Incoming event carrying the damage source and custom marker.
+---@return boolean blocked # True for protected hits, false for zone damage or an inactive shield.
+function MODULE:BlocksDamage(target, info)
+    if not protectedLife(self, target) then return false end
+    local zones = BW.Loader.Modules.mapzones
+    --- Map zones can be absent while the loader replaces the module.
+    ---@cast zones BWMapZones, +nil
+    if not zones or info:GetDamageCustom() ~= zones.DamageCustom then return true end
+    local world = game.GetWorld()
+    return info:GetAttacker() ~= world or info:GetInflictor() ~= world
+end
+
 --- Applies the purchase rule only after the shop has committed payment. Server only. Returns nothing.
 ---@param ply Player # Buyer whose successful purchase has been registered by the shop.
 function MODULE:OnPurchase(ply)
     if settings.EndOnPurchase then clear(self, ply) end
+end
+
+--- Ends the shield when a booster is used or revives a player. Server only. Returns nothing.
+---@param ply Player # Consumer, independently of who paid for the jar.
+function MODULE:EndProtection(ply)
+    clear(self, ply)
 end
 
 --- Schedules a check after a local or CPPI transfer, since CPPI hooks can still veto it. Server only. Returns nothing.
@@ -160,8 +180,8 @@ function MODULE:Init()
         -- The faction manager publishes membership before changing the native team.
         if mod.State[ply] and excluded(ply, id) then clear(mod, ply) end
     end)
-    self:Hook("EntityTakeDamage", function(mod, target)
-        if protectedLife(mod, target) then return true end
+    self:Hook("EntityTakeDamage", function(mod, target, info)
+        if mod:BlocksDamage(target, info) then return true end
     end)
     self:Hook("PostPlayerDeath", clear)
     self:Hook("PlayerDisconnected", clear)
