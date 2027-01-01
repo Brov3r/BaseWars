@@ -65,6 +65,8 @@ end
 ---@param info CTakeDamageInfo # Lethal hit whose force determines the direction of the fragments.
 function ENT:Destruct(info)
     if self:IsMarkedForDeletion() then return end
+    local xp = BW.Loader.Modules.actionxp
+    if xp then xp:Destroyed(self, info:GetAttacker()) end
     local effect = EffectData()
     effect:SetOrigin(self:GetPos())
     util.Effect("Explosion", effect, true, true)
