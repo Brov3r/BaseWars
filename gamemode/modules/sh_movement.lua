@@ -25,20 +25,43 @@ end
 if SERVER then
     local movement
 
-    --- Applies the current settings after sandbox has assigned the player class. Returns nothing.
-    ---@param ply Player # Player spawning or already connected during a configuration reload.
-    local function applyMovement(ply)
+    local function adjusted(effects, ply, stat, base, minimum)
+        if not effects then return base end
+        local factor
+        if stat == "RunSpeed" then
+            local runtime = BW.Loader.Modules.skillstate
+            local s = runtime and runtime.State[ply]
+            factor = s and s.life.run
+        end
+        local value = effects:GetValue(ply, stat, base, nil, nil, factor)
+        if value == base then return base end
+        return math.max(minimum, value)
+    end
+
+    --- Recalculates from config so repeated grants and respawns never compound. Server only. Returns nothing.
+    ---@param ply Player # Player spawning or receiving an updated set of movement modifiers.
+    ---@param effects? BWEffects # Active server modifiers. Omit to restore unmodified speeds during shutdown.
+    function MODULE:ApplyMovement(ply, effects)
         if not IsValid(ply) then return end
 
         local speeds, crouch = movement.Speeds, movement.Crouch
-        ply:SetSlowWalkSpeed(speeds.SlowWalk)
-        ply:SetWalkSpeed(speeds.Walk)
-        ply:SetRunSpeed(speeds.Run)
-        ply:SetLadderClimbSpeed(speeds.Ladder)
-        ply:SetCrouchedWalkSpeed(crouch.SpeedMultiplier)
+        ply:SetSlowWalkSpeed(adjusted(effects, ply, "SlowWalkSpeed", speeds.SlowWalk, 7))
+        ply:SetWalkSpeed(adjusted(effects, ply, "WalkSpeed", speeds.Walk, 7))
+        ply:SetRunSpeed(adjusted(effects, ply, "RunSpeed", speeds.Run, 7))
+        ply:SetLadderClimbSpeed(adjusted(effects, ply, "LadderClimbSpeed", speeds.Ladder, 1))
+        local multiplier = adjusted(effects, ply, "CrouchedWalkSpeed", crouch.SpeedMultiplier, 0.01)
+        ply:SetCrouchedWalkSpeed(math.min(1, multiplier))
         ply:SetDuckSpeed(crouch.DuckTime)
         ply:SetUnDuckSpeed(crouch.StandTime)
-        ply:SetJumpPower(movement.JumpPower)
+        ply:SetJumpPower(adjusted(effects, ply, "JumpPower", movement.JumpPower, 1))
+    end
+
+    local function applyMovement(ply)
+        -- Movement also runs before the optional effect store has started.
+        local effects = BW.Loader.Modules.effects
+        --- The server may apply base movement without a loaded database.
+        ---@cast effects BWEffects, +nil
+        MODULE:ApplyMovement(ply, effects)
     end
 
     --- Reapplies movement only when the shared configuration is replaced. Returns nothing.

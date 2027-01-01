@@ -1453,6 +1453,30 @@ BW.Config = {
         }
     },
 
+    --- Maps stable effect IDs to modifier lists. Only the server grants effects. SQLite keeps
+    --- the ID, so editing a definition also updates existing grants. Missing IDs stay inactive.
+    --- Each stat uses (base + sum of Add) * product of Multiply across all matching sources.
+    --- MoveSpeed covers SlowWalkSpeed, WalkSpeed, RunSpeed and LadderClimbSpeed. Each can also
+    --- be modified separately, as can JumpPower and CrouchedWalkSpeed. Custom stats need no registration.
+    --- DamageDealt filters the victim and DamageTaken filters the attacker. Targets accepts Player,
+    --- Self, NPC, NextBot, Prop, Vehicle, World, Entity (other objects) and exact entity class names.
+    --- Omit Targets for all. An optional server predicate When(owner, other, context) can narrow
+    --- any modifier. Damage passes CTakeDamageInfo as context. Use Refresh after movement conditions change.
+    --- Apply without Duration saves a permanent grant. Timed grants end on death unless KeepOnDeath is true.
+    --- Source defaults to the effect ID. Reuse a source to replace it or use distinct sources to stack.
+    ---@type table<string, BWEffectModifier[]> # Per-effect rules consumed by the server's effects module.
+    Effects = {
+        -- Example definitions for effects:Apply(ply, "runner") and effects:Apply(ply, "chill", { Duration = 5 }).
+        -- runner = {
+        --     { Stat = "RunSpeed", Add = 25 },
+        --     { Stat = "ExtraJumps", Add = 1 }
+        -- },
+        -- chill = {
+        --     { Stat = "MoveSpeed", Multiply = 0.8 },
+        --     { Stat = "DamageDealt", Multiply = 0.9, Targets = { Player = true, NPC = true } }
+        -- }
+    },
+
     --- Sets the player's pace and jump strength without changing map gravity.
     Movement = {
         --- Maximum speeds in Source units per second. SlowWalk uses +walk and Run uses +speed.
@@ -1543,8 +1567,8 @@ BW.Config = {
         Destructible = true,
         DefaultHealth = 100, -- Positive whole HP for models without an explicit value, including shop products.
         FullDamageWeapon = "bw_weapon_blowtorch", -- Weapon class exempt from bullet and club resistance. Empty disables the exception.
-        DamageChance = 0.2, -- Probability from 0 to 1 that a positive bullet or club hit deals damage.
-        HitDamage = 1 -- Whole HP lost on a successful resisted hit. Other damage types retain their normal damage.
+        DamageChance = 0.2, -- Probability that a bullet, pellet, club or slash hit passes resistance.
+        HitDamage = 1 -- Base HP lost on a resisted hit before fractional skill bonuses.
     },
 
     --- Limit the Q menu and its corresponding Sandbox actions.

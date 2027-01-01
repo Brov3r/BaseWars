@@ -86,7 +86,8 @@ function ENT:OnTakeDamage(info)
     if not destructible then return 0 end
 
     local settings = BW.Config.PropPhysics
-    if (info:IsDamageType(DMG_BULLET) or info:IsDamageType(DMG_CLUB))
+    if (info:IsDamageType(DMG_BULLET) or info:IsDamageType(DMG_BUCKSHOT)
+        or info:IsDamageType(DMG_CLUB) or info:IsDamageType(DMG_SLASH))
         and not bypassesResistance(info, settings.FullDamageWeapon) then
         local chance = settings.DamageChance
         if chance <= 0 or (chance < 1 and math.random() >= chance) then return 0 end
@@ -94,9 +95,22 @@ function ENT:OnTakeDamage(info)
         if damage <= 0 then return 0 end
     end
 
-    -- Health is integral. Decide lethality using the same value that the engine stores.
-    local applied = math.min(health, math.ceil(damage))
+    -- Apply outgoing modifiers to the resisted hit before rounding to whole HP.
+    local effects = BW.Loader.Modules.effectdamage
+    --- Props can still take normal damage while the optional effect module is reloading.
+    ---@cast effects BWEffectDamage, +nil
+    if effects then
+        damage = effects:Resolve(self, info, damage)
+        if damage <= 0 then return 0 end
+    end
+
+    local skills = BW.Loader.Modules.skillbuild
+    --- Structural triggers are optional during module refresh.
+    ---@cast skills BWSkillBuild, +nil
+    local applied = math.min(health, skills and skills:WholeDamage(self, damage) or math.ceil(damage))
+    if applied == 0 then return 0 end
     self:SetHealth(health - applied)
+    if skills then skills:Damaged(self, info, applied) end
     if applied == health then ENT.Destruct(self, info) end
     return applied
 end
