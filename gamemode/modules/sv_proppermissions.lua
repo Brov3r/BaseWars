@@ -201,6 +201,8 @@ local function freeze(ent)
 end
 
 local function administer(ply, op, target)
+    local raids = BW.Loader.Modules.raids
+    if op ~= action.Freeze and raids and IsValid(ply) and raids:InRaid(ply) then return end
     local count = 0
     for _, ent in ents.Iterator() do
         if rules:IsProp(ent) and not ent:CreatedByMap() and not ent:IsMarkedForDeletion() then
@@ -222,6 +224,8 @@ local function administer(ply, op, target)
         end
     end
     local admin = BW.Loader.Modules.admin
+    --- Server modules resolve the permission authority for this realm.
+    ---@cast admin BWServerAdmin
     local console = admin and ply == admin.Console
     BW.Log.info("[Prop Permissions]", console and ply:Nick() or ply, "action", op, "target", target or "disconnected", "props", count)
     local audit = BW.Loader.Modules.adminlogs
@@ -243,10 +247,12 @@ end
 ---@return boolean accepted # False for a protected target or unavailable command.
 function MODULE:ManageProps(ply, name, target)
     local admin = BW.Loader.Modules.admin
+    --- Server modules resolve the permission authority for this realm.
+    ---@cast admin BWServerAdmin
     if not admin or not admin:Can(ply, "cmd." .. name) or not BW.Config.PropProtection.Enabled then return false end
     local op = name == "cleanup" and action.Cleanup or name == "freezeprops" and action.Freeze
         or name == "cleanupprops" and action.Remove
-    if not op or op ~= action.Cleanup and not admin:CanTarget(ply, target) then return false end
+    if not op or op ~= action.Cleanup and (not target or not admin:CanTarget(ply, target)) then return false end
     administer(ply, op, target)
     return true
 end
@@ -302,6 +308,8 @@ local function receive(bits, ply)
         return
     end
     local admin = BW.Loader.Modules.admin
+    --- Server modules resolve the permission authority for this realm.
+    ---@cast admin BWServerAdmin
     if BW.Config.Admin.Enabled and target and target ~= ply and not admin:CanTarget(ply, target) then
         reject(ply)
         return "denied"

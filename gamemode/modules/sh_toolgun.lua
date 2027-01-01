@@ -1,4 +1,6 @@
 ---@class BWSandboxToolGun : Weapon # A live gmod_tool instance with Sandbox's mode lookup.
+---@field GetMode fun(self: BWSandboxToolGun): string # Current Sandbox tool mode ID.
+---@field Tool table<string, table> # Instance tools keyed by mode for live refresh.
 ---@field GetToolObject fun(self: BWSandboxToolGun, mode?: string): table|false # Resolves a named or current tool, returning false for unavailable modes.
 
 ---@class BWToolGun : BWModule # Restricts the tools resolved by each Sandbox Tool Gun instance.

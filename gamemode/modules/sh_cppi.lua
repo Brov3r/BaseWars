@@ -68,7 +68,7 @@ end
 ---@return Player? owner # Online player, or nil for world property and disconnected owners.
 ---@return string|integer|nil uid # Legacy UID, nil for world property, or CPPI_NOTIMPLEMENTED for offline clients.
 function methods:CPPIGetOwner()
-    if not IsValid(self) then return nil, nil end
+    if not IsValid(self) or self.IsBWWorldPickup then return nil, nil end
     if SERVER then
         local owner, _, uid = ownership:GetObjectOwner(self)
         return owner, uid
@@ -120,13 +120,19 @@ if SERVER then
         return rules:CanTouch(ply, self, rules.Physgun)
     end
 
-    --- Checks gravity gun pickup and punt access. Server only.
+    --- Checks gravity gun pickup access. Server only.
     ---@param ply Player # Player wielding the gravity gun.
     ---@return boolean allowed # True if the gravity gun permission is present.
     function methods:CPPICanPickup(ply)
         return rules:CanTouch(ply, self, rules.Gravgun)
     end
-    methods.CPPICanPunt = methods.CPPICanPickup
+
+    --- Disallows gravity gun launches independently of pickup grants. Server only.
+    ---@param ply Player # Player attempting to punt an object.
+    ---@return boolean allowed # Always false, including for the owner and administrators.
+    function methods:CPPICanPunt(ply)
+        return false
+    end
 
     --- Checks use-key lifting while leaving ordinary door and pickup interactions available. Server only.
     ---@param ply Player # Player pressing the use key.
@@ -135,6 +141,11 @@ if SERVER then
         if not IsValid(self) or not isentity(ply) or not IsValid(ply) or not ply:IsPlayer() or not ply:Alive() then return false end
         local class = self:GetClass()
         if class == "spawned_money" or class == "spawned_weapon" then return true end
+        if class == "bw_keypad" then return self:CanUse(ply) end
+        if self.IsBWBooster or self.IsBWDispenser or self.IsBWPublicSupply or self.IsBWStorage or self.IsBWTurret
+            or self.IsBWBase and self.Media then
+            return self:CanUse(ply)
+        end
         return not rules:IsProtectedObject(self) or rules:CanTouch(ply, self, rules.Hands)
     end
 
@@ -149,7 +160,7 @@ if SERVER then
     ---@param ply Player # Player requesting control.
     ---@return boolean allowed # False unless the player owns this entity.
     function methods:CPPIDrive(ply)
-        return rules:CanEdit(ply, self)
+        return not self.IsBWSpawnPoint and rules:CanEdit(ply, self)
     end
 
     --- Checks access to a context menu property. Server only.
@@ -158,6 +169,7 @@ if SERVER then
     ---@return boolean allowed # False for non-owners or invalid property names.
     function methods:CPPICanProperty(ply, property)
         return type(property) == "string" and rules:CanEdit(ply, self)
+            and (not self.IsBWSpawnPoint or property == "bw_sell" or property == "bw_upgrade")
     end
 
     --- Checks access to an editable variable. Server only.
@@ -168,7 +180,7 @@ if SERVER then
     ---@return boolean allowed # False for invalid arguments, non-owners and restricted edits.
     function methods:CPPICanEditVariable(ply, key, value, editor)
         return type(key) == "string" and type(value) == "string" and type(editor) == "table"
-            and rules:CanEdit(ply, self) and (not editor.AdminOnly or ply:IsAdmin())
+            and not self.IsBWSpawnPoint and rules:CanEdit(ply, self) and (not editor.AdminOnly or ply:IsAdmin())
     end
 end
 

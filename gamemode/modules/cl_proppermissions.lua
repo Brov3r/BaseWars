@@ -91,7 +91,8 @@ local function addRow(grid, name, op, ply, hint)
         line.OnRightClick = function() playerMenu(ply) end
         if ply == LocalPlayer() then return end
     else
-        line:SetColumnText(1, name):SetTextColor(BW.Config.Palette.DarkPurple)
+        -- The native Sandbox list has a light background.
+        line:SetColumnText(1, name):SetTextColor(BW.Config.Palette.DarkSky)
     end
     rows[key] = {}
     for i = ply and 1 or 2, #columns do
@@ -158,6 +159,9 @@ local function build(panel)
     end
     panel:AddPanel(list)
     populate()
+    panel:CheckBox(text.LockFriends, rules.LockFriends)
+    panel:CheckBox(text.LockFaction, rules.LockFaction)
+    panel:ControlHelp(text.LockHint)
     if rules:CanManageGroups(LocalPlayer()) then
         panel:Help(text.Groups)
         if rules.Groups.GLOBAL == nil then send(action.Snapshot) end
@@ -224,6 +228,8 @@ function MODULE:Init()
     notices = assert(BW.Loader.Modules.notify)
     channel, action = BW.Config.PropProtection.Message, rules.Action
     text = BW.Config.Text.PropProtection
+    CreateClientConVar(rules.LockFriends, "0", true, true, text.LockFriends, 0, 1)
+    CreateClientConVar(rules.LockFaction, "0", true, true, text.LockFaction, 0, 1)
     net.Receive(channel, receive)
     self:Hook("AddGamemodeToolMenuCategories", function()
         if not BW.Config.PropProtection.Enabled then return end

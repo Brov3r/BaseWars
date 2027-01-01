@@ -12,6 +12,7 @@ MODULE.Dependencies = SERVER and { "ownership" } or {}
 
 -- The five low bits are also the SQLite and wire representation.
 MODULE.Friend, MODULE.Physgun, MODULE.Hands, MODULE.Gravgun, MODULE.Toolgun = 1, 2, 4, 8, 16
+MODULE.LockFriends, MODULE.LockFaction = "bw_lock_friends", "bw_lock_faction"
 MODULE.FlagBits = 5
 MODULE.Action = {
     Snapshot = 0, Personal = 1, GLOBAL = 2, WORLD = 3, DISCONNECTED = 4,
@@ -48,9 +49,19 @@ function MODULE:GetFriends(ply)
     return friends
 end
 
+-- Suppress the predicted launch of a held object as well as a direct punt.
+local function blockLaunch(_, ply, cmd)
+    if not cmd:KeyDown(IN_ATTACK) or not IsValid(ply) then return end
+    local weapon = ply:GetActiveWeapon()
+    if IsValid(weapon) and weapon:GetClass() == "weapon_physcannon" then
+        cmd:RemoveKey(IN_ATTACK)
+    end
+end
+
 if CLIENT then
     --- Keeps confirmed settings across client-side Lua refresh. Client only. Returns nothing.
     function MODULE:Init()
+        self:Hook("StartCommand", blockLaunch)
         self.State.personal = self.State.personal or {}
         self.State.groups = self.State.groups or {}
         self.Personal, self.Groups = self.State.personal, self.State.groups
@@ -81,8 +92,12 @@ function MODULE:IsProtectedObject(ent)
 end
 
 ---@class BWProtectedEntity : Entity # Sandbox entity with an optional physics gun veto.
+---@field AutoSellTime? number # Lifetime in seconds displayed for products that expire automatically.
 ---@field PhysgunDisabled? boolean # True for entities that explicitly reject physics gun pickup.
 ---@field IsBWBase? boolean # True for BaseWars equipment with separate hand and Gravity Gun restrictions.
+---@field IsBWSpawnPoint? boolean # A floor-mounted spawn pad cannot be moved or modified with Sandbox tools.
+---@field IsBWBooster? boolean # True for public jars regardless of their current owner.
+---@field IsBWWorldPickup? boolean # Loose weapon cases and cash can be carried to public containers.
 ---@field FreezeDisabled? boolean # True when BaseWars equipment must stay movable.
 
 --- Checks the object's freeze policy independently of the holder's permissions. Server only.
@@ -98,6 +113,7 @@ end
 local function pickupDisabled(ent, flag)
     --- Sandbox also honors PhysgunDisabled on entities outside BaseWars.
     ---@cast ent BWProtectedEntity
+    if ent.IsBWSpawnPoint then return true end
     if flag == MODULE.Physgun then return ent.PhysgunDisabled end
     if not ent.IsBWBase then return false end
 
@@ -116,6 +132,15 @@ function MODULE:CanTouch(ply, ent, flag, mode)
     local key = ownership:GetKey(ply)
     if not key or not ply:Alive() or not IsValid(ent) or ent:IsPlayer() or ent:IsWorld() then return false end
     if BW.IsJailed(ply) or BW.IsBuildBanned(ply) or ent.BWJailPanel or pickupDisabled(ent, flag) then return false end
+    local raids = BW.Loader.Modules.raids
+    if raids and (flag == self.Physgun or flag == self.Gravgun or mode == "remover") then
+        if raids:Active(key) then return false end
+        local _, targetKey = ownership:GetObjectOwner(ent)
+        if raids:Active(targetKey) then return false end
+    end
+    --- Public jars can be passed around without transferring ownership or tool access.
+    ---@cast ent BWProtectedEntity
+    if flag == self.Gravgun and (ent.IsBWBooster or ent.IsBWWorldPickup) then return not ent:IsMarkedForDeletion() end
     local owner, ownerKey = ownership:GetObjectOwner(ent)
     if owner == ply then return true end
     if not BW.Config.PropProtection.Enabled or not self:IsProtectedObject(ent) then return false end
@@ -135,6 +160,24 @@ end
 function MODULE:CanEdit(ply, ent)
     return ownership:GetKey(ply) ~= nil and ply:Alive() and not BW.IsJailed(ply) and not BW.IsBuildBanned(ply)
         and IsValid(ent) and not ent.BWJailPanel and ownership:GetObjectOwner(ent) == ply
+end
+
+--- Checks the current owner's sharing preferences without granting tool or pickup rights. Server only.
+---@param ply Player # Player requesting use or a withdrawal from locked equipment.
+---@param ent Entity # Equipment with an installed Access Lock.
+---@return boolean allowed # True for the owner or a currently permitted friend or faction member.
+function MODULE:CanUseLocked(ply, ent)
+    local key = ownership:GetKey(ply)
+    if not key or not ply:Alive() or BW.IsJailed(ply) or not IsValid(ent) or ent.BWJailPanel then return false end
+    local owner, ownerKey = ownership:GetObjectOwner(ent)
+    if not owner or not IsValid(owner) or not ownerKey then return false end
+    if owner == ply then return true end
+    if not BW.Config.PropProtection.Enabled then return false end
+
+    -- Read only the owner's settings. A visitor cannot opt into another player's lock.
+    if owner:GetInfo(self.LockFaction) == "1" and owner.IsFactionMember and owner:IsFactionMember(ply) then return true end
+    local grants = self.Grants[ownerKey]
+    return grants ~= nil and bit.band(grants[key] or 0, self.Friend) ~= 0 and owner:GetInfo(self.LockFriends) == "1"
 end
 
 --- Drops objects whose current holders have just lost permission. Server only. Returns nothing.
@@ -171,6 +214,7 @@ local function release(mod, ply)
 end
 
 local function ownerOnly(mod, ply, ent)
+    if IsValid(ent) and ent.IsBWSpawnPoint then return false end
     if BW.IsJailed(ply) or BW.IsBuildBanned(ply) or IsValid(ent) and ent.BWJailPanel then return false end
     if BW.Config.PropProtection.Enabled and not mod:CanEdit(ply, ent) then return false end
 end
@@ -184,6 +228,8 @@ function MODULE:Init()
 
     local physgun, gravity = restrict(self.Physgun), restrict(self.Gravgun)
     self:Hook("PhysgunPickup", function(mod, ply, ent)
+        local raids = BW.Loader.Modules.raids
+        if raids and raids:InRaid(ply) then return false end
         if BW.Config.Admin.Enabled and IsValid(ent) and ent:IsPlayer() then
             local control = BW.Loader.Modules.adminphysgun
             return control ~= nil and control:CanPickUp(ply, ent)
@@ -198,9 +244,17 @@ function MODULE:Init()
     end)
     self:Hook("AllowPlayerPickup", restrict(self.Hands))
     self:Hook("GravGunPickupAllowed", gravity)
-    self:Hook("GravGunPunt", gravity)
+    self:Hook("StartCommand", blockLaunch)
+    self:Hook("GravGunPunt", function() return false end)
     self:Hook("CanDrive", ownerOnly)
-    self:Hook("CanProperty", function(mod, ply, _, ent) return ownerOnly(mod, ply, ent) end)
+    self:Hook("CanProperty", function(mod, ply, property, ent)
+        -- A fixed spawn pad can be sold or upgraded without granting physical edits.
+        if property == "bw_sell" or property == "bw_upgrade" then
+            if not mod:CanEdit(ply, ent) then return false end
+            return
+        end
+        return ownerOnly(mod, ply, ent)
+    end)
     self:Hook("CanEditVariable", function(mod, ent, ply) return ownerOnly(mod, ply, ent) end)
 
     self:Hook("OnPhysgunPickup", track(self.Physgun))

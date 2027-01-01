@@ -19,6 +19,7 @@ MODULE.Dependencies = { "spawnrestrictions" }
 ---@type BWSpawnRestrictions # Shared role rules also used by the server.
 local rules
 local registered, hiddenTabs, hiddenTools = {}, {}, {}
+local builtTools = {}
 local builtConfig, builtGroup
 local searchTabs = { "entities", "vehicles", "npcs", "weapons" }
 local reserved = { spawnlists = true, effects = true, ragdolls = true, dupes = true, saves = true, postprocess = true }
@@ -77,6 +78,9 @@ local function prepare()
     restoreTabs()
     restoreTools()
     builtConfig, builtGroup = BW.Config, group()
+    for mode in pairs(BW.Config.SpawnMenu.BuildTools) do
+        builtTools[mode] = rules:BuildToolEnabled(mode)
+    end
 
     -- Filter before Sandbox schedules tab factories, including the Workshop browsers.
     local tabs = spawnmenu.GetCreationTabs()
@@ -123,7 +127,7 @@ local function created(_, menu)
     local creation = menu:GetCreationMenu()
     for id, entry in pairs(registered) do
         local sheet = creation:GetCreationTab(id)
-        if sheet then sheet.Tab:SetText(entry.label) end
+        if sheet then sheet.Tab:SetText(BW.Translate(entry.label)) end
     end
 
     -- Sandbox adds category headers even when no tools survived the filter.
@@ -149,7 +153,13 @@ local function filterSearch(_, content)
 end
 
 local function refresh()
-    if builtConfig == BW.Config and builtGroup == group() then return end
+    if builtConfig == BW.Config and builtGroup == group() then
+        local changed = false
+        for mode, enabled in pairs(builtTools) do
+            if enabled ~= rules:BuildToolEnabled(mode) then changed = true break end
+        end
+        if not changed then return end
+    end
     local menu = g_SpawnMenu
     --- Sandbox owns the window and flags any outstanding spawnlist changes.
     ---@cast menu BWSandboxSpawnMenu

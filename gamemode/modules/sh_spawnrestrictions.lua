@@ -7,20 +7,32 @@ MODULE.Name = "Spawn Restrictions"
 MODULE.Author = "Brov3r"
 MODULE.Dependencies = SERVER and { "propprotection", "prophealth" } or {}
 
---- Resolves an exact role override before the shared allowlist. Shared.
+--- Checks the server switch for a built-in construction mode before role permissions. Shared.
+---@param mode string # Lowercase BaseWars Tool Gun mode.
+---@return boolean enabled # False for disabled or unknown modes, including for administrators.
+function MODULE:BuildToolEnabled(mode)
+    local enabled = BW.Config.SpawnMenu.BuildTools[mode]
+    if enabled == nil then return false end
+    if CLIENT then return GetGlobalBool("bw_enabled_" .. mode, enabled) end
+    return enabled == true
+end
+
+--- Resolves an exact role override after global switches and before the shared allowlist. Shared.
 ---@param group string # Current GetUserGroup result. Unknown groups inherit the defaults.
 ---@param list "Tabs"|"Tools" # Creation tab permissions or Tool Gun mode permissions.
 ---@param id string # Stable tab ID or lowercase tool mode, independent of the displayed label.
 ---@param custom? boolean # True for a tab registered through the BaseWars API. Omit for Sandbox and addons.
----@return boolean allowed # Only custom tabs are enabled when neither configuration defines the entry.
+---@return boolean allowed # Defaults to true for custom tabs and enabled built-in modes only.
 function MODULE:IsAllowed(group, list, id, custom)
+    local builtin = list == "Tools" and BW.Config.SpawnMenu.BuildTools[id] ~= nil
+    if builtin and not self:BuildToolEnabled(id) then return false end
     local role = BW.Role(group)
     local overrides = role and role.SpawnMenu and role.SpawnMenu[list]
     if type(overrides) == "boolean" then return overrides end
     if overrides and overrides[id] ~= nil then return overrides[id] == true end
     local setting = BW.Config.SpawnMenu[list][id]
     if setting ~= nil then return setting == true end
-    return list == "Tabs" and custom == true
+    return builtin or list == "Tabs" and custom == true
 end
 
 local function alive(ply)

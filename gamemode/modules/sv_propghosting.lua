@@ -19,6 +19,8 @@ local function assembly(ply, root)
     local queue, seen, members = { root }, { [root] = true }, {}
     for _, ent in ipairs(queue) do
         if rules:IsProtectedObject(ent) then
+            -- A faded door must finish restoring its own collisions before pickup.
+            if ent.BWFaded then return end
             local current = byProp[ent]
             if current and current.holder then return end
             if ent ~= root and ent:IsPlayerHolding() then return end
@@ -206,6 +208,8 @@ local function removed(_, ent)
 end
 
 local function obstructs(group, other)
+    -- World-only props and panels cannot obstruct a return to normal collision.
+    if not other:IsPlayer() and not byProp[other] and other:GetCollisionGroup() == COLLISION_GROUP_WORLD then return false end
     if not other:IsPlayer() then return other:IsSolid() and rules:IsProtectedObject(other) end
     --- A seated player overlaps their own vehicle by design and must not keep it transparent.
     ---@cast other Player
@@ -233,12 +237,20 @@ local function blocked(group, ent)
     return false
 end
 
+--- Checks if a Physics Gun assembly still owns this prop's appearance and collisions. Server only.
+---@param ent Entity # Prop that a tool wants to change.
+---@return boolean ghosted # True during pickup, the release delay or a blocked restoration.
+function MODULE:IsGhosted(ent)
+    return byProp[ent] ~= nil
+end
+
 local function tryRestore(group)
     -- A single obstructed part should not force repeated spatial queries for the entire build.
     local last = group.blocked
-    if group.members[last] and IsValid(last) and blocked(group, last) then return end
-    for ent in pairs(group.members) do
-        if ent ~= last and IsValid(ent) and blocked(group, ent) then
+    if group.members[last] and group.members[last].collision ~= COLLISION_GROUP_WORLD
+        and IsValid(last) and blocked(group, last) then return end
+    for ent, saved in pairs(group.members) do
+        if ent ~= last and saved.collision ~= COLLISION_GROUP_WORLD and IsValid(ent) and blocked(group, ent) then
             group.blocked = ent
             return
         end
@@ -251,6 +263,20 @@ local function tryRestore(group)
         restore(ent, saved)
     end
     groups[group] = nil
+end
+
+--- Finishes a released prop's temporary ghost before a tool captures its state. Server only.
+---@param ent Entity # Valid physical prop authorized by CanTool.
+---@return boolean ready # False while the assembly is still being held.
+function MODULE:PrepareTool(ent)
+    local group = byProp[ent]
+    if not group then return true end
+    if group.holder then return false end
+    -- Tools may intentionally overlap props. Leave unrelated parts on the normal release path.
+    local saved = group.members[ent]
+    detach(group, ent)
+    restore(ent, saved)
+    return true
 end
 
 local function checkHold(group)
@@ -292,6 +318,12 @@ function MODULE:Init()
     checkTimer = self:Timer("Check", 0.25, 0, checkGroups)
     if not next(groups) then timer.Pause(checkTimer) end
 
+    -- Sandbox has finished placing the model. Shop items use a separate freeze policy.
+    self:Hook("PlayerSpawnedProp", function(_, ply, _, ent)
+        if not IsValid(ply) or not rules:IsProp(ent) or ent:CreatedByMap() then return end
+        local phys = freeze(ent)
+        if phys then ply:AddFrozenPhysicsObject(ent, phys) end
+    end)
     self:Hook("PhysgunPickup", canPickUp)
     self:Hook("OnPhysgunPickup", pickUp)
     self:Hook("FinishMove", preventLift)
