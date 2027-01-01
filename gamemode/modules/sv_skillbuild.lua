@@ -34,6 +34,14 @@ local function hostile(ply, ent)
     return key and key ~= ownership:GetKey(ply) and not (owner and ply:IsFactionMember(owner))
 end
 
+--- Shares the structural attack policy with temporary damage modifiers. Server only.
+---@param ply Player # Attacker whose ownership and faction are checked.
+---@param ent BWSkillObject # Valid candidate target of the attack.
+---@return boolean enemy # False for non-structures, unowned, friendly or personal property.
+function MODULE:IsEnemyBuilding(ply, ent)
+    return (ent.IsBWBase or props:IsProp(ent)) and hostile(ply, ent) == true
+end
+
 --- Carries fractions on the structure so small multipliers preserve their advertised value. Server only.
 ---@param ent Entity # Valid prop or equipment receiving damage.
 ---@param damage number # Positive final damage after resistance and skill limits.
@@ -83,7 +91,7 @@ local function weakness(s, ent, b, now)
         b.locks[group] = now + 10
         clearFocus(owner, 10)
         if owner ~= s and l.weakTarget == ent then clearFocus(s, 10) end
-        return owner.v.weakness == 1 and 1.3 or 1.5
+        return owner.v.weakness == 1 and 1.25 or 1.40
     end
     if s.v.weakness then
         l.weakTarget, l.hits = ent, (l.hits or 0) + 1
@@ -167,6 +175,8 @@ end
 ---@param info CTakeDamageInfo # Event used to credit the attacker and identify explosions.
 ---@param applied integer # Whole HP removed by the hit.
 function MODULE:Damaged(ent, info, applied)
+    local raids = BW.Loader.Modules.raids
+    if raids and applied > 0 then raids:Engage(ent, info) end
     --- Electrical devices expose additional damage state.
     ---@cast ent BWSkillObject
     local now, b = CurTime(), entry(ent)
@@ -178,13 +188,26 @@ function MODULE:Damaged(ent, info, applied)
         record.remaining = math.max(0, (record.remaining or record.max - record.base) - applied)
     end
     if ent.IsBWElectric then failsafe(ent, defender) end
-    if not s or not IsValid(ply) or not hostile(ply, ent) then return end
+    if not s or not IsValid(ply) or not ply:IsPlayer() or not hostile(ply, ent) then return end
+    --- Only player damage can advance personal achievements.
+    ---@cast ply Player
+    local achievements = BW.Loader.Modules.achievements
+    if achievements and applied > 0 then
+        achievements:Record(ply, "siege", applied)
+        if info:IsDamageType(DMG_BLAST) then achievements:Record(ply, "blast", applied) end
+        if ent:Health() <= 0 then
+            achievements:Record(ply, "breaches")
+            if ent.IsBWElectric then achievements:Record(ply, "blackout") end
+        end
+    end
     runtime:Combat(ply)
     if owner then runtime:Combat(owner) end
-    if info:GetDamageCustom() == 47802 then return end
+    local source = info:GetInflictor()
+    if info:GetDamageCustom() == 47802 or IsValid(source) and source.IsBWTurret then return end
     local v, l = s.v, s.life
     if ent.IsBWElectric and v.emp and ent:Health() > 0 and ent:Health() < ent:GetMaxHealth() * 0.30
-        and ent:Health() + applied >= ent:GetMaxHealth() * 0.30 and (b.emp or 0) <= now then
+        and ent:Health() + applied >= ent:GetMaxHealth() * 0.30 and (b.emp or 0) <= now
+        and ent:GetNWFloat("bw_EMP", 0) <= now then
         b.emp = now + 45
         ent:SetNWFloat("bw_EMP", now + v.emp)
         runtime:Clock(s, "emp", 45, now + v.emp)
@@ -246,6 +269,8 @@ local function reinforce(s, ent)
     reinforced[ent] = { base = base, max = max, owner = s.ply, bonus = bonus, remaining = max - base }
     ent:SetMaxHealth(max)
     ent:SetHealth(math.min(max, ent:Health() + max - base))
+    local achievements = BW.Loader.Modules.achievements
+    if achievements then achievements:Record(s.ply, "reinforced") end
 end
 
 local function eligible(s, ent, range, now)
@@ -257,7 +282,7 @@ local function eligible(s, ent, range, now)
     local origin = ply:GetShootPos()
     if ent:NearestPoint(origin):DistToSqr(origin) > range ^ 2 or not ply:Visible(ent) then return false end
     local owner = ownership:GetObjectOwner(ent)
-    return owner == ply or (s.v.repair >= 2 and IsValid(owner) and ply:IsFactionMember(owner)
+    return owner == ply or ((s.v.repair or 0) >= 2 and IsValid(owner) and ply:IsFactionMember(owner)
         and props:CanTouch(ply, ent, props.Toolgun, "weld"))
 end
 
@@ -271,8 +296,28 @@ local function repair(s, ent, rate)
     s.repairCredit = cost * 100 - cents
     entry(ent).nextRepair = CurTime() + 1
     ent:SetHealth(ent:Health() + amount)
+    local achievements = BW.Loader.Modules.achievements
+    local payday = BW.Loader.Modules.payday
+    if payday then payday:Activity(s.ply) end
+    if achievements then
+        achievements:Record(s.ply, "repairs", amount)
+        if ownership:GetObjectOwner(ent) ~= s.ply then achievements:Record(s.ply, "support", amount) end
+    end
     if ent.BWFailsafe then failsafe(ent, runtime.State[ownership:GetObjectOwner(ent)]) end
     return true
+end
+
+--- Gives a temporary kit the first repair rank without changing the saved build. Server only.
+---@param ply Player # Builder holding crouch and use.
+---@return integer? rank # Learned repair rank or one with a kit, nil when neither is available.
+function MODULE:RepairRank(ply)
+    local s = runtime.State[ply]
+    if not s then return end
+    if s.v.repair then return s.v.repair end
+    local effects = BW.Loader.Modules.effects
+    --- Skill state depends on the active effect store.
+    ---@cast effects BWEffects
+    if effects:HasAbility(ply, "FieldRepair") then return 1 end
 end
 
 local function work(s, now)
@@ -282,9 +327,14 @@ local function work(s, now)
         runtime:Pulse(ply, l.breach, true)
         l.signal = now + 1
     end
-    if not ply:Alive() or not (v.repair or v.service) or not ply:KeyDown(IN_USE)
+    if not ply:Alive() or not ply:KeyDown(IN_USE)
         or not ply:KeyDown(IN_DUCK) or BW.IsJailed(ply)
         or BW.IsBuildBanned(ply) or now - (l.hurt or -1) < 1 then
+        l.work = nil
+        return
+    end
+    local rank = MODULE:RepairRank(ply)
+    if not rank and not v.service then
         l.work = nil
         return
     end
@@ -302,9 +352,9 @@ local function work(s, now)
         if now - (entry(ent).hurt or -10) >= 10 then reinforce(s, ent) end
         return
     end
-    if not v.repair or not eligible(s, ent, range, now) then return end
-    local rate = v.repair == 1 and 0.03 or 0.05
-    if not repair(s, ent, rate) or v.repair < 3 then return end
+    if not rank or not eligible(s, ent, range, now) then return end
+    local rate = rank == 1 and 0.03 or 0.05
+    if not repair(s, ent, rate) or rank < 3 then return end
     local extra = 0
     for _, other in ipairs(ents.FindInSphere(ent:GetPos(), 120)) do
         if other ~= ent and eligible(s, other, range, now) and repair(s, other, rate / 2) then

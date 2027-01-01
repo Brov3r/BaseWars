@@ -96,15 +96,15 @@ MODULE.Branches = {
         skill("vitality", "heart", add("SpawnHealth", 4)),
         skill("plating", "shield_add", add("SpawnArmor", 5)),
         skill("reinforced", "bomb", taken(-4, blast)),
-        mechanic("heavyweight", "bullet_blue", { 20, 40, 60 }),
-        mechanic("tolerance", "arrow_down", { 7, 14, 20 }),
+        mechanic("heavyweight", "bullet_blue", { 15, 30, 45 }),
+        mechanic("tolerance", "arrow_down", { 5, 10, 15 }),
         skill("steel_core", "brick", add("MaxArmor", 15), add("ArmorReserve", 3)),
         mechanic("last_reserve", "heart_delete", { 15, 30 }),
         mechanic("fortress", "medal_gold_1", nil)),
     branch("assault", "gun", "Orange",
         skill("advance", "arrow_right", scale("RunSpeed", 1)),
         skill("point_blank", "arrow_in", dealt(2, close)),
-        mechanic("charge", "lightning_go", { 5, 10, 15, 20 }),
+        mechanic("charge", "lightning_go", { 4, 8, 12, 16 }),
         mechanic("last_mag", "gun", { 4, 8, 12 }),
         skill("evasion", "arrow_switch", taken(-2, fastBullet)),
         mechanic("combat_rush", "flag_red", { 8, 15 }),
@@ -116,7 +116,7 @@ MODULE.Branches = {
         skill("spring", "bullet_arrow_up_high", scale("JumpPower", 3)),
         mechanic("parkour", "arrow_down", { 4, 8, 12 }),
         mechanic("roll", "weather_clouds", { 25, 50, 75 }),
-        mechanic("escape", "user_go", { 12, 25 }),
+        mechanic("escape", "user_go", { 10, 20 }),
         mechanic("stride", "arrow_branch", { 6, 12 }),
         mechanic("double_jump", "star", nil)),
     branch("raider", "bomb", "Amber",
@@ -124,7 +124,7 @@ MODULE.Branches = {
         skill("sabotage", "cog_error", dealt(5, equipment, objects)),
         skill("shrapnel", "bomb", dealt(5, blast, props)),
         mechanic("demolition_expert", "lightning", { 10, 20, 30 }),
-        mechanic("emp", "wrench", { 2, 3, 5 }),
+        mechanic("emp", "wrench", { 2, 3, 4 }),
         mechanic("breach_signal", "brick_error", { 3, 5 }),
         skill("blast_suit", "shield", taken(-15, blast, selfOnly)),
         mechanic("weakness", "house", nil)),
@@ -132,7 +132,7 @@ MODULE.Branches = {
         skill("long_shot", "zoom", dealt(2, farBullet)),
         skill("steady_aim", "eye", dealt(2, steady)),
         skill("cover", "shield", taken(-2, far, players)),
-        mechanic("first_blood", "flag_green", { 5, 10, 15 }),
+        mechanic("first_blood", "flag_green", { 4, 8, 12 }),
         mechanic("head_refill", "map", { 3, 1.5, 0.75 }),
         skill("piercer", "shield_delete", dealt(4, plated)),
         mechanic("relocation", "zoom_in", { 4, 6 }),
@@ -140,7 +140,7 @@ MODULE.Branches = {
     branch("survival", "heart_add", "Green",
         skill("recovery", "heart_add", add("HealthRegen", 1)),
         skill("first_aid", "clock_go", add("RecoveryHaste", 1)),
-        mechanic("second_chance", "fire", { 40, 60, 80, 100 }),
+        mechanic("second_chance", "fire", { 30, 45, 60, 75 }),
         skill("field_repair", "wrench", add("ArmorRegen", 2)),
         mechanic("adaptation", "weather_rain", { 5, 10, 15 }),
         skill("reserve", "shield_add", add("ArmorReserve", 10)),
@@ -159,7 +159,7 @@ MODULE.Branches = {
         mechanic("service", "wrench", { 10, 20, 30, 40, 50 }),
         skill("insulated", "lightning", taken(-5, shock)),
         mechanic("economy", "coins", { 5, 10, 15, 20 }),
-        mechanic("battery", "battery", { 4, 7, 10 }),
+        mechanic("battery", "battery", { 3, 5, 7 }),
         mechanic("reinforce", "bricks", { 8, 14, 20 }),
         mechanic("failsafe", "bomb", { 25, 50 }),
         mechanic("grounding", "shield", { 10, 20 }),
@@ -284,7 +284,7 @@ if CLIENT then
         end
         if id == "demolition" or id == "shrapnel" or id == "weakness" then
             return gain("demolition") * gain("shrapnel") *
-                (rank("weakness") >= 2 and 1.5 or rank("weakness") == 1 and 1.3 or 1) > limits.StructureDamage
+                (rank("weakness") >= 2 and 1.4 or rank("weakness") == 1 and 1.25 or 1) > limits.StructureDamage
         end
         if id == "reinforced" or id == "guard" or id == "cover" or id == "thick_skin" or id == "adaptation" then
             return (2 - gain("guard")) * (2 - gain("thick_skin")) * (2 - gain("adaptation")) < limits.IncomingPlayerDamage

@@ -180,6 +180,8 @@ end
 ---@param target Player # Living player damaged by the original hit.
 ---@param info CTakeDamageInfo # Confirmed attack, excluding deferred repayments.
 function MODULE:Hit(target, info)
+    local source = info:GetInflictor()
+    if IsValid(source) and source.IsBWTurret then return end
     local ply = info:GetAttacker()
     local s = runtime.State[ply]
     if not s or not IsValid(ply) or not ply:Alive() or not enemy(ply, target) then return end
@@ -189,6 +191,8 @@ function MODULE:Hit(target, info)
 end
 
 local function onKill(mod, victim, ply, info)
+    local source = info:GetInflictor()
+    if IsValid(source) and source.IsBWTurret then return end
     local s, target = runtime.State[ply], runtime.State[victim]
     if not s or not target or not IsValid(ply) or not ply:Alive() or not enemy(ply, victim) then return end
     local now, v, l = CurTime(), s.v, s.life

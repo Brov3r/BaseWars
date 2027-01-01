@@ -57,7 +57,7 @@ local function reply(ply, session, request, ok, message, index, ranks)
 end
 
 local function learn(ply, node, ranks, available)
-    local text = BW.Config.Text.Skills
+    local text = BW.TextFor(ply).Skills
     local rank = ranks[node.Index] + 1
     local cost = node.Costs[rank]
     if not cost then return false, text.Mastered end
@@ -68,11 +68,13 @@ local function learn(ply, node, ranks, available)
     if not database:Save(ply) then return false, text.Failed end
     if not effects:Apply(ply, node.Effects[rank], { Source = node.Source }) then return false, text.Failed end
     ranks[node.Index] = rank
+    local achievements = BW.Loader.Modules.achievements
+    if achievements then achievements:RecordSkill(ply, node, ranks, tree.Nodes) end
     return true, string.Interpolate(text.Learned, { skill = text.Names[node.ID], rank = rank })
 end
 
 local function reset(s, level, branch)
-    local text = BW.Config.Text.Skills
+    local text = BW.TextFor(s.ply).Skills
     local points = tree:Spent(s.ranks, tree.Branches[branch])
     if points == 0 then return false, text.Empty end
     local price = tree:ResetPrice(points, level, branch ~= nil, s.free or s.paused)
@@ -98,7 +100,7 @@ local function receive(bits, ply)
         session = { token = 0, nextRead = 0, nextChange = 0, nextWarning = 0 }
         sessions[ply] = session
     end
-    local now, text = RealTime(), BW.Config.Text.Skills
+    local now, text = RealTime(), BW.TextFor(ply).Skills
     local limit = index == 0 and "nextRead" or "nextChange"
     if now < session[limit] then
         if session.nextWarning <= now then

@@ -373,8 +373,8 @@ local function navigation(self)
         btn.Paint = function(ctrl, w, h)
             rect(active and c.Selected or (ctrl:IsHovered() and c.Hover or c.Row), 0, 0, w, h)
             ui.Icon(image, w / 2 - 8 * s, 17 * s, 16 * s)
-            caption(label, f.Small, w / 2, 40 * s, active and tint or BW.Config.Palette.White, TEXT_ALIGN_CENTER)
-            if active then rect(tint, 0, 0, w, math.max(1, 2 * s)) end
+            caption(label, f.Small, w / 2, 40 * s, active and c.Accent or BW.Config.Palette.White, TEXT_ALIGN_CENTER)
+            if active then rect(c.Accent, 0, 0, w, math.max(1, 2 * s)) end
             if self.Slots[i] > 0 then
                 ui.Icon(self.Slots[i] == 2 and levelIcon or doneIcon, w - 20 * s, 14 * s, 13 * s)
             end
@@ -411,7 +411,7 @@ local function nodeButton(self, graph, node, pos, box, tint)
     if title ~= t.Names[node.ID] then btn:SetTooltip(t.Names[node.ID]) end
     btn.Paint = function(ctrl, w, h)
         local hover = ctrl:IsHovered()
-        local border = (selected or hover) and tint or (rank > 0 and c.Accent or c.Border)
+        local border = (selected or hover) and c.Accent or (rank > 0 and tint or c.Border)
         local gap = selected and math.max(2, math.Round(2 * s)) or 1
         rect(border, 0, 0, w, h)
         rect(selected and c.Selected or (hover and c.Hover or (unlocked and c.Row or c.Sidebar)),

@@ -34,6 +34,7 @@ if SERVER then
             factor = s and s.life.run
         end
         local value = effects:GetValue(ply, stat, base, nil, nil, factor)
+        if stat == "RunSpeed" then value = math.min(value, base * 1.50) end
         if value == base then return base end
         return math.max(minimum, value)
     end

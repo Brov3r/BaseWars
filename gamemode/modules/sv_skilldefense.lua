@@ -34,7 +34,7 @@ local function shield(s, attacker, damage, ally)
             or not ply:Visible(ally) then return damage end
         local recipient = runtime.State[ally].life
         if (recipient.shareEnd or 0) <= CurTime() then
-            recipient.shareEnd, recipient.shareLeft = CurTime() + 4, 20
+            recipient.shareEnd, recipient.shareLeft = CurTime() + 4, 15
         end
         amount = math.min(amount, l.share, recipient.shareLeft)
         if amount <= 0 then return damage end
@@ -131,13 +131,15 @@ function MODULE:Absorb(ply, info, amount)
         for i = 1, 5 do debt[i] = debt[i] + deferred / 5 end
         amount = amount - deferred
     end
-    if v.second_chance and amount <= v.second_chance and (s.cool.second_chance or 0) <= now then
-        -- The rank limits the immediate hit. Lethality includes outstanding damage from earlier hits.
-        local reduced = lethal(ply, info, amount + (l.pendingDamage or 0))
+    local total = amount + (l.pendingDamage or 0)
+    if v.second_chance and total <= v.second_chance and (s.cool.second_chance or 0) <= now then
+        -- The hit and deferred damage share one life-saving threshold.
+        local reduced = lethal(ply, info, total)
         if reduced then
             runtime:Clock(s, "second_chance", 300)
             l.debt, l.repay, l.pendingDamage = nil, nil, nil
-            amount = reduced
+            l.savedAt = now
+            amount = math.min(amount, reduced)
         end
     end
     return amount
@@ -216,7 +218,7 @@ local function update(ply, s, now)
     if v.fortress and ply:Crouching() then
         if not l.crouch then l.crouch = now end
         if now - l.crouch >= 1 and (s.cool.fortress or 0) <= now then
-            l.shield, l.share, l.shieldEnd = v.fortress == 1 and 20 or 35, 20, now + 4
+            l.shield, l.share, l.shieldEnd = v.fortress == 1 and 20 or 30, 15, now + 4
             runtime:Clock(s, "fortress", 20, l.shieldEnd, l.shield)
         end
     else
