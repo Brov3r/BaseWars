@@ -1106,6 +1106,14 @@ BW.Config = {
             LinkUnavailable = "{label} (link not configured)",
             Mention = "Mention",
             MentionCode = "@{name} ",
+            ArgumentHint = "{command}   ·   {argument}",
+            --- Extra labels for chat-only faction arguments. Other commands use Text.Admin.Args.
+            ArgumentNames = {
+                recipient = "online player or #UserID", cosmetic = "cosmetic ID",
+                action = "action", factionID = "faction ID", factionName = "faction name",
+                tag = "tag", shade = "color, #RRGGBB or R G B", green = "green (0–255)",
+                blue = "blue (0–255)", damageGroup = "damage target", toggle = "on / off"
+            },
             TimeFormat = "%H:%M",
             TimeSeparator = " • ",
 
@@ -1370,6 +1378,9 @@ BW.Config = {
         Cooldown = 0.5,               -- Seconds per player and command, shared across aliases and inputs.
         MaxBytes = 512,               -- Maximum argument length in bytes, including spaces and quotes.
         MaxArgs = 16,                 -- Maximum number of arguments accepted by any command.
+
+        --- Valid duration tokens shown in chat. Players can also type a custom duration.
+        DurationSuggestions = { "10m", "30m", "1h", "1d", "1w" },
 
         --- Optional settings by filename without its realm prefix. Omitted entries use the defaults.
         --- Aliases = { "tp" } adds both /tp and bw_tp. Roles = { "vip", "superadmin" } limits

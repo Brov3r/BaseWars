@@ -231,14 +231,21 @@ local function setupEntry(self)
     local original = entry.OnKeyCodeTyped
     entry.OnKeyCodeTyped = function(box, key)
         local list = self.Suggestions
-        if list:IsVisible() and (key == KEY_UP or key == KEY_DOWN) then
+        if list:IsVisible() and #list.Matches > 0 and (key == KEY_UP or key == KEY_DOWN) then
             list:MoveSelection(key == KEY_UP and -1 or 1)
             return
         end
         if key == KEY_TAB then
-            local completed = list:Choice() or hook.Run("OnChatTab", box:GetText())
-            if type(completed) == "string" then replaceText(box, completed) end
+            local completed
+            if list:IsVisible() then
+                if #list.Matches == 0 then return end
+                completed = list:Choice()
+            else
+                completed = hook.Run("OnChatTab", box:GetText())
+            end
+            -- Replacing the draft immediately opens suggestions for the next argument.
             list:Hide()
+            if type(completed) == "string" then replaceText(box, completed) end
             return
         end
         original(box, key)

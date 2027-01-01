@@ -14,6 +14,13 @@ local function fold(value)
     end))
 end
 
+--- Uses the same Latin and Cyrillic matching for command arguments and mentions. Client only.
+---@param value string # Display name or search fragment typed in chat.
+---@return string key # Case-insensitive key without modifying the original spelling.
+function MODULE:SearchKey(value)
+    return fold(value)
+end
+
 local function boundary(text, at)
     if at < 1 or at > #text then return true end
     return not text:sub(at, at):find("[%w_@/\128-\255]")
