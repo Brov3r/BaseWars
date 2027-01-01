@@ -57,7 +57,7 @@ end
 ---@param args string[] # Action followed by its arguments, with quoted names kept together.
 ---@param fromChat boolean # True for chat requests, which must never supply passwords.
 return function(ply, args, fromChat)
-    local text = BW.Config.Text.Factions
+    local text = BW.TextFor(ply).Factions
     local manager = BW.Loader.Modules.factionmanager
     if not manager or not BW.Config.Factions.Enabled then
         ply:Notify(BW.NotifyType.Error, text.Unavailable)
@@ -83,6 +83,7 @@ return function(ply, args, fromChat)
     end
     local problem, values = manager:Execute(ply, args)
     if problem then
+        problem = BW.Translate(problem, ply)
         ply:Notify(BW.NotifyType.Error, values and string.Interpolate(problem, values) or problem)
     end
 end

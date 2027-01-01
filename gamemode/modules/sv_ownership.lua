@@ -59,6 +59,10 @@ local function expire(key)
 end
 
 local function schedule(mod, key)
+    -- Do not let a disconnect remove the objective before combat ends.
+    local raids = BW.Loader.Modules.raids
+    local raid = raids and raids:Active(key)
+    if raid then deadlines[key] = math.max(deadlines[key], RealTime() + raid.deadline - CurTime()) end
     local remaining = deadlines[key] - RealTime()
     if remaining <= 0 then expire(key) return end
     timers[key] = mod:Timer("Cleanup." .. key, remaining, 1, function()
@@ -126,6 +130,11 @@ local function publishOwner(ent, key)
     --- Internal and external CPPI transfers both pass through this function.
     ---@cast refunds BWRefunds, +nil
     if refunds then refunds:Transfer(ent, key) end
+    local modules = BW.Loader.Modules
+    if key and modules.raids and modules.shop then
+        local active = modules.shop.State[ent:GetClass()]
+        if active and type(active[ent]) == "table" then modules.raids:Track(ent, active[ent], key) end
+    end
     -- A transfer must never carry the previous owner's last nickname with it.
     if ent:GetNWString("bw_OfflineOwner", "") ~= "" then ent:SetNWString("bw_OfflineOwner", "") end
     if adapterInstalled() or BW.Config.EntityInfo.Enabled then
@@ -140,10 +149,13 @@ end
 ---@return boolean assigned # False for an invalid object, an unverified owner or a CPPI veto.
 function MODULE:SetObjectOwner(ent, ply, assignExternal)
     if not IsValid(ent) or ent:IsWorld() or ent:IsPlayer() or ent:CreatedByMap() then return false end
+    if publicDrops[ent:GetClass()] and ply ~= nil then return false end
     local key = ply ~= nil and self:GetKey(ply) or nil
     if ply ~= nil and not key then return false end
     local previous = owners[ent]
     if previous and previous.key == key and not assignExternal then return true end
+    local shop = BW.Loader.Modules.shop
+    if key and shop and shop.products and not shop:CanReceive(ply, ent) then return false end
     local uid = key and legacyID(ply) or nil
     local builtin, external = adapterInstalled(), false
     --- Only the selected external provider can confirm an external purchase.
@@ -180,6 +192,7 @@ end
 ---@return string? uid # Legacy CPPI identifier, or nil when the object has no player owner.
 function MODULE:GetObjectOwner(ent)
     if not IsValid(ent) or ent:IsWorld() or ent:IsPlayer() or ent:CreatedByMap() then return end
+    if publicDrops[ent:GetClass()] then return end
     local record = owners[ent]
     --- External providers can add optional ownership methods to any valid object.
     ---@cast ent BWExternalProp
@@ -246,7 +259,16 @@ local function spawnedModel(mod, ply, _, ent)
 end
 
 local function captureCreator(mod, ent)
-    if not IsValid(ent) or owners[ent] ~= nil or ent:IsPlayer() or ent:CreatedByMap() then return end
+    if not IsValid(ent) or ent:IsPlayer() or ent:CreatedByMap() then return end
+    if publicDrops[ent:GetClass()] then
+        -- Lua refresh can leave older pickups with a previously published player identity.
+        if owners[ent] then
+            owners[ent] = nil
+            publishOwner(ent, nil)
+        end
+        return
+    end
+    if owners[ent] ~= nil then return end
     spawned(mod, ent:GetCreator(), ent)
 end
 

@@ -138,6 +138,7 @@ local function button(self, parent, x, y, w, h, label, material, action, mode)
         ui.PlayClick()
         action()
     end
+    ---@param control DButton # Faction action with a pressed state.
     btn.Paint = function(control, wide, tall)
         local hover = action and control:IsHovered() and not self.Request
         local style = type(mode) == "function" and mode() or mode
@@ -569,14 +570,6 @@ local function groupCard(self, canvas, id, group, citizens, relayout)
     return card
 end
 
--- Match the same Latin and Cyrillic letters as the server's faction name check.
-local function fold(value)
-    return (value:lower():gsub("\208[\129\144-\175]", function(letter)
-        local code = utf8.codepoint(letter)
-        return utf8.char(code == 1025 and 1105 or code + 32)
-    end))
-end
-
 local function createShortcut(self, page)
     local s, c = self.Scale, self.Colors
     local btn = ui.Button(page)
@@ -649,13 +642,13 @@ local function roster(self, page, scroll)
         local group = registry.Groups[id]
         cards[id] = {
             panel = groupCard(self, stack, id, group, citizens, relayout),
-            search = fold(table.concat(names[id], "\n")),
+            search = BW.FoldSearch(table.concat(names[id], "\n")),
             open = not group or not group.Locked,
             free = not group or count(group) < max
         }
     end
     local function applyFilter(offset)
-        local query = fold(string.Trim(self.Query))
+        local query = BW.FoldSearch(string.Trim(self.Query))
         visible = {}
         for _, id in ipairs(ids) do
             local card = cards[id]

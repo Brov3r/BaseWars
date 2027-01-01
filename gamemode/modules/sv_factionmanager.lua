@@ -23,7 +23,21 @@ end
 
 local function notice(ply, message, values, category)
     if not IsValid(ply) or ply:IsBot() then return end
-    if values then message = string.Interpolate(message, values) end
+    message = BW.Translate(message, ply)
+    if values then
+        local fields = values
+        if values.rank or values.players then
+            -- Announcements share their arguments across readers. Only resolve configured labels.
+            fields = {}
+            for key, value in pairs(values) do
+                if key == "rank" or key == "players" or key == "objects" then
+                    value = BW.Translate(value, ply)
+                end
+                fields[key] = value
+            end
+        end
+        message = string.Interpolate(message, fields)
+    end
     ply:Notify(category or BW.NotifyType.Info, message)
 end
 
@@ -247,7 +261,7 @@ local function label(value, field, except)
         return
     end
     local key = fold(value)
-    if field == "name" and key == fold(text.Citizen) then return end
+    if field == "name" and key == fold(BW.Config.Text.Factions.Citizen) then return end
     for _, group in pairs(state.groups) do
         if group ~= except and fold(group[field]) == key then return end
     end
@@ -304,6 +318,8 @@ local function save(ply, key, args, current)
     }
     state.groups[group.id] = group
     occupy(group, key, ply, "leader")
+    local achievements = BW.Loader.Modules.achievements
+    if achievements then achievements:Record(ply, "founded") end
     notice(ply, text.Created, { name = name, id = group.id }, BW.NotifyType.Success)
 end
 
@@ -319,6 +335,15 @@ local function join(ply, key, args)
         end
     end
     occupy(group, key, ply, "member")
+    local achievements = BW.Loader.Modules.achievements
+    if achievements then
+        achievements:Record(ply, "joined")
+        if not ply:IsBot() then
+            for _, seat in ipairs(group.seats) do
+                if seat.rank == "leader" and IsValid(seat.ply) then achievements:Record(seat.ply, "recruits") end
+            end
+        end
+    end
     announce(group, text.Joined, { player = ply:Nick(), name = group.name })
 end
 
@@ -469,6 +494,11 @@ function MODULE:Execute(ply, args)
 
     local seat = online[ply]
     if not seat or seat.key ~= key then return text.NoFaction end
+    local raids = BW.Loader.Modules.raids
+    if raids and (action == "leave" and raids:Active(key)
+        or action == "disband" and raids:Active(seat.group.id)) then
+        return BW.TextKeys.Raids.Restricted
+    end
     if action == "edit" then
         if seat.rank ~= "leader" then return text.Denied end
         return save(ply, key, args, seat.group)
@@ -498,7 +528,7 @@ local fields = {
 local function reply(ply, id, problem)
     net.Start(settings.ActionMessage)
     net.WriteUInt(id, 16)
-    net.WriteString(problem or "")
+    net.WriteString(problem and BW.Translate(problem, ply) or "")
     net.Send(ply)
 end
 
@@ -549,7 +579,7 @@ local function receiveAction(bits, ply)
     local problem, values = MODULE:Execute(ply, args)
     if problem == text.Locked then problem = text.Menu.InvalidJoin end
     if problem == text.InvalidTag then problem = text.Menu.InvalidTag end
-    if problem and values then problem = string.Interpolate(problem, values) end
+    if problem and values then problem = string.Interpolate(BW.Translate(problem, ply), values) end
     reply(ply, id, problem)
 end
 
@@ -583,32 +613,76 @@ function MODULE:GetObjectOwner(ent)
     return owner
 end
 
-local function responsible(ent)
+--- Resolves the responsible player for damage rules and equipment rewards. Server only.
+---@param ent Entity # Attacker from a server damage event, including vehicles and projectiles.
+---@return Player? attacker # Player, driver, physics attacker or owner, nil for environmental damage.
+function MODULE:DamagePlayer(ent)
     if not IsValid(ent) or ent:IsWorld() then return end
-    if ent:IsPlayer() then return ent end
+    if ent:IsPlayer() then
+        --- A direct player attack requires no owner resolution.
+        ---@cast ent Player
+        return ent
+    end
     if ent:IsVehicle() then
+        --- Vehicle damage can be attributed to its driver.
+        ---@cast ent Vehicle
         local driver = ent:GetDriver()
-        if isPlayer(driver) then return driver end
+        if isPlayer(driver) then
+            --- isPlayer checks validity and the engine player flag.
+            ---@cast driver Player
+            return driver
+        end
     end
     local attacker = ent:GetPhysicsAttacker()
     if isPlayer(attacker) then return attacker end
     local controller = ent:GetOwner()
-    if isPlayer(controller) then return controller end
-    return ownership:GetObjectOwner(ent)
+    if isPlayer(controller) then
+        --- isPlayer checks validity and the engine player flag.
+        ---@cast controller Player
+        return controller
+    end
+    return self:GetObjectOwner(ent)
 end
 
--- Only veto allied damage. The normal sandbox rules still decide every other case.
+-- A burning structure may report the attached flame instead of the player who set it alight.
 local function protect(_, target, damage)
-    if not BW.Config.Factions.Enabled or not IsValid(target) or target:IsWorld() then return end
-    local attacker = responsible(damage:GetAttacker())
+    if not IsValid(target) or target:IsWorld() then return end
+    local attacker = MODULE:DamagePlayer(damage:GetAttacker())
+    local source = damage:GetInflictor()
+    -- Released gas can hurt allies. Leave spawn protection, masks and other damage hooks in control.
+    if target:IsPlayer() and IsValid(source) and source:GetClass() == "bw_gas_cloud"
+        and damage:IsDamageType(DMG_NERVEGAS) then return end
+    if target.IsBWBase and IsValid(source) and source:GetClass() == "entityflame" and source:GetParent() == target then
+        attacker = IsValid(target.BWIgniter) and target.BWIgniter or nil
+    end
     if attacker and not MODULE:CanDamage(attacker, target) then return true end
 end
 
 --- Shares faction damage policy with CPPI without constructing a damage event. Server only.
 ---@param attacker Player # Responsible player, including the driver or physics attacker.
 ---@param target Entity # Player or object receiving the damage.
----@return boolean allowed # False only when faction rules protect the target.
+---@return boolean allowed # False when faction or raid rules protect the target.
 function MODULE:CanDamage(attacker, target)
+    if not target:IsPlayer() and not target:IsWorld() then
+        local modules = BW.Loader.Modules
+        local props = modules.propprotection
+        if target.IsBWBase or props and props:IsProp(target) then
+            local _, key = ownership:GetObjectOwner(target)
+            if key then
+                if key == ownership:GetKey(attacker) then return not (modules.raids and modules.raids:Active(key)) end
+                -- A live jammer can attack outside a raid. Allow counterfire only during that charge.
+                if target:GetClass() == "bw_turret_jammer" then
+                    --- The jammer inherits its activation deadline from the raid device base.
+                    ---@cast target BWRaidDevice
+                    if target.deadline and CurTime() < target.deadline and modules.raids and not modules.raids:Active(key) then
+                        local actor, group = ownership:GetKey(attacker), faction(attacker)
+                        return actor ~= nil and not modules.raids:Active(actor) and (not group or self:OwnerFaction(key) ~= group)
+                    end
+                end
+                return modules.raids ~= nil and modules.raids:Opponents(attacker, key)
+            end
+        end
+    end
     if not BW.Config.Factions.Enabled or attacker == target then return true end
     local group = faction(attacker)
     if not group then return true end
@@ -629,7 +703,7 @@ function MODULE:Init()
     --- The loader restarts this module when the shared faction registry changes.
     ---@cast public BWFactions
     registry = public
-    settings, text = BW.Config.Factions, BW.Config.Text.Factions
+    settings, text = BW.Config.Factions, BW.TextKeys.Factions
     assert(settings.MaxMembers >= 1 and settings.MaxMembers <= 255 and settings.MaxMembers % 1 == 0, "Invalid faction size")
     assert(settings.InviteLifetime > 0 and settings.DisconnectGracePeriod >= 0 and settings.RejoinCooldown >= 0,
         "Invalid faction timing")
@@ -650,6 +724,7 @@ function MODULE:Init()
     net.Receive(settings.ActionMessage, receiver)
     registry:Publish(0)
     self:Hook("PlayerCanSeePlayersChat", teamChat)
+    self:Hook("EntityTakeDamage", protect)
     if not settings.Enabled then return end
     for _, group in pairs(state.groups) do
         for _, seat in ipairs(group.seats) do
@@ -678,8 +753,6 @@ function MODULE:Init()
     self:Hook("PlayerDisconnected", disconnect)
     self:Timer("Expire", 1, 0, expire)
     self:Timer("Vitals", 0.25, 0, updateVitals)
-
-    self:Hook("EntityTakeDamage", protect)
 end
 
 --- Releases the action receiver while keeping map-local seats on refresh. Server only. Returns nothing.

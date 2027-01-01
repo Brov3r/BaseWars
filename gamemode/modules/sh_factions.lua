@@ -156,6 +156,11 @@ local function resolveColor(shade, previous)
 end
 
 -- Each delta replaces at most one small roster. A reset discards stale IDs after a full refresh.
+local function groupLabel(group)
+    if group.Tag == "" then return group.Name end
+    return string.Interpolate(BW.Config.Text.Factions.Tagged, { name = group.Name, tag = group.Tag })
+end
+
 local function apply(id, group)
     if id == 0 then
         for oldID in pairs(MODULE.Groups) do releaseTeam(oldID) end
@@ -184,19 +189,21 @@ local function apply(id, group)
     end
     group.Color = resolveColor(group.Shade, previous)
     registerTeam(id, group.Name, group.Color)
-    group.Label = group.Tag == "" and group.Name or string.Interpolate(BW.Config.Text.Factions.Tagged, {
-        name = group.Name, tag = group.Tag
-    })
+    group.Label = groupLabel(group)
     for uid in pairs(group.Members) do byUser[uid] = group end
 end
 
 local ranks = { member = 0, officer = 1, leader = 2 }
 local names = { [0] = "member", [1] = "officer", [2] = "leader" }
 
+-- A full row has a 32-bit team ID, four flags, two byte counts and three terminated strings.
+local function rowBits(group, members)
+    return 52 + (#group.Name + #group.Tag + #group.Shade + 3) * 8 + members * 18
+end
+
 if SERVER then
     -- Explicit fields keep passwords, account IDs, invites and reconnect deadlines private.
-    local function send(id, group, recipient)
-        net.Start(channel)
+    local function write(id, group, members)
         net.WriteUInt(id, 32)
         net.WriteBool(group ~= nil)
         if group then
@@ -207,13 +214,12 @@ if SERVER then
             net.WriteBool(group.PlayerDamage)
             net.WriteBool(group.ObjectDamage)
             net.WriteUInt(group.Reserved, 8)
-            net.WriteUInt(table.Count(group.Members), 8)
+            net.WriteUInt(members, 8)
             for uid, rank in pairs(group.Members) do
                 net.WriteUInt(uid, 16)
                 net.WriteUInt(ranks[rank], 2)
             end
         end
-        if recipient then net.Send(recipient) else net.Broadcast() end
     end
 
     --- Publishes a new public snapshot of one changed faction. Server only. Returns nothing.
@@ -221,14 +227,30 @@ if SERVER then
     ---@param group? BWFactionSnapshot # Fresh public data, omitted on deletion or reset.
     function MODULE:Publish(id, group)
         apply(id, group)
-        send(id, group)
+        net.Start(channel)
+        write(id, group, group and table.Count(group.Members))
+        net.Broadcast()
     end
 
     --- Rebuilds one joining client's cache after the first real user command. Server only. Returns nothing.
     ---@param ply Player # Authenticated player ready to receive the roster.
     function MODULE:Sync(ply)
-        send(0, nil, ply)
-        for id, group in pairs(self.Groups) do send(id, group, ply) end
+        net.Start(channel)
+        write(0)
+        local bits = 33
+        for id, group in pairs(self.Groups) do
+            local members = table.Count(group.Members)
+            local size = rowBits(group, members)
+            if bits + size > 65500 * 8 then
+                -- Only the first chunk clears the previous registry.
+                net.Send(ply)
+                net.Start(channel)
+                bits = 0
+            end
+            write(id, group, members)
+            bits = bits + size
+        end
+        net.Send(ply)
     end
 end
 
@@ -278,7 +300,7 @@ if CLIENT then
         --- The client dependency supplies the F4 registry before faction initialization.
         ---@cast owner BWMenuModule
         navigation = owner
-        local text = BW.Config.Text.Factions.Menu
+        local text = BW.TextKeys.Factions.Menu
         owner:RegisterCategory("factions", {
             Label = text.Category, Icon = "icon16/group.png", Order = 100, Enabled = available,
             Tabs = {
@@ -290,11 +312,13 @@ if CLIENT then
         })
     end
 
-    receive = function()
-        -- A full snapshot can contain many deltas. Rebuild only once before the next frame.
-        if menu and IsValid(menu) then menu.Dirty = true end
+    local function readRow(bits)
         local id = net.ReadUInt(32)
-        if not net.ReadBool() then return apply(id) end
+        if not net.ReadBool() then
+            apply(id)
+            return 33
+        end
+        if bits < 76 then return end
         local group = { ID = id, Members = {} }
         group.Name = net.ReadString()
         group.Tag = net.ReadString()
@@ -303,11 +327,25 @@ if CLIENT then
         group.PlayerDamage = net.ReadBool()
         group.ObjectDamage = net.ReadBool()
         group.Reserved = net.ReadUInt(8)
-        for _ = 1, net.ReadUInt(8) do
+        local members = net.ReadUInt(8)
+        local size = rowBits(group, members)
+        if size > bits then return end
+        for _ = 1, members do
             local uid = net.ReadUInt(16)
             group.Members[uid] = names[net.ReadUInt(2)]
         end
         apply(id, group)
+        return size
+    end
+
+    receive = function(bits)
+        -- A full snapshot can contain many deltas. Rebuild only once before the next frame.
+        if menu and IsValid(menu) then menu.Dirty = true end
+        while bits >= 33 do
+            local size = readRow(bits)
+            if not size then return end
+            bits = bits - size
+        end
     end
 
     receiveVitals = function()
@@ -353,6 +391,14 @@ if CLIENT then
         for i = #allies, count + 1, -1 do allies[i] = nil end
         if count > 0 then halo.Add(allies, BW.Config.Palette.Green, 2, 2, 1, true, throughWalls:GetBool()) end
     end
+end
+
+--- Refreshes the native team name and formatted roster labels. Client only. Returns nothing.
+function MODULE:RefreshLabels()
+    local text = BW.Config.Text.Factions
+    local citizen = native[BW.Config.Factions.CitizenTeam]
+    if citizen then citizen.Name = text.Citizen end
+    for _, group in pairs(self.Groups) do group.Label = groupLabel(group) end
 end
 
 --- Restores the public lookup and binds the one-way roster channel. Shared. Returns nothing.
