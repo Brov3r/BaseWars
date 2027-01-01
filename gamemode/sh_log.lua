@@ -57,6 +57,8 @@ end
 --- Logs an error and a non-fatal stack trace. Shared. Returns nothing.
 ---@param ... any # Module name and error details to print before the stack trace.
 function BW.Log.error(...)
-    write("ERROR", ...)
-    ErrorNoHaltWithStack("[BW.Log] Stack trace\n")
+    local message = formatMessage(...)
+    write("ERROR", message)
+    -- Forwarded client errors include the exception and stack but omit the preceding MsgC line.
+    ErrorNoHaltWithStack(SERVER and "[BW.Server] " or "[BW.Client] ", message, "\n")
 end

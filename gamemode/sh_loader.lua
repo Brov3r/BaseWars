@@ -4,9 +4,111 @@ local tag = SERVER and "[Loader/SV]" or "[Loader/CL]"
 local directory = engine.ActiveGamemode() .. "/gamemode/"
 
 -- Keep the registry and resource owners alive when the loader itself is refreshed.
+--- Named services are available after their dependencies initialize in the matching realm.
+---@class BWModuleRegistry # Typed lookups within the dynamic module registry.
+---@field achievementcatalog BWAchievementCatalog # Server catalog of validated goals, personal draw options and calendar days.
+---@field achievementdefs BWAchievementDefs # Shared catalog rules and localized achievement descriptions.
+---@field achievements BWAchievements # Server-owned counters, daily assignments and automatic reward settlement.
+---@field actionxp BWActionXP # Awards server-confirmed gameplay experience through the existing profile.
+---@field activitylog BWActivityLog # Reports confirmed purchases and Sandbox prop spawns to the server console.
+---@field admin BWServerAdmin|BWClientAdmin # Server authority or client access cache for the current realm.
+---@field adminactions BWAdminActions # Server handlers for privileged player actions.
+---@field admincommands BWAdminCommands # Command definitions and argument validation.
+---@field adminjail BWAdminJail # Server confinement and restricted zones.
+---@field adminlogs BWAdminLogs # Server audit records and log categories.
+---@field adminmoderation BWAdminModeration # Communication and account penalties.
+---@field adminnet BWAdminNet # Private administration replies and notifications.
+---@field adminphysgun BWAdminPhysgun # Staff pickup permissions and player freezes.
+---@field adminreports BWAdminReports # Server handling of support tickets.
+---@field adminscreenshot BWAdminScreenshot # Capture requests and private HUD scheduling.
+---@field adminsettings BWAdminSettings # Server-owned gameplay settings.
+---@field adminvanish BWAdminVanish # Visibility of hidden staff to each viewer.
+---@field adminvote BWAdminVotePanel # Client ballot controls.
+---@field adminvotes BWAdminVotes # Server voting and ballot eligibility.
+---@field bigint BWBigInt # Exact integer operations for player fields on both realms.
+---@field boosters BWBoosters|BWClientBoosters # Server effect catalog or client booster display in the active realm.
+---@field bounties BWBounties # Pays wanted kills once per target and account pair on the current map.
+---@field buildpanels BWBuildPanels # Placement and editing of signs and keypads.
+---@field buildprops BWBuildProps # Prop placement and tool actions.
+---@field cashmerge BWCashMerge # Combines nearby public cash pickups on the server.
+---@field chat BWChat # Carries chat lines that would be truncated by native say commands.
+---@field chatbox BWChatModule # Routes native chat into a client-only history without changing server delivery.
+---@field chatcompletion BWChatCompletion # Resolves arguments for commands already visible to the local player.
+---@field chatformat BWChatFormat # Parses trusted color tags in configured chat announcements.
+---@field chatmentions BWChatMentions # Resolves chat mentions against the players currently on this client.
+---@field chatsettings BWChatSettings # Archived local overrides for chat appearance and input helpers.
+---@field chattyping BWChatTyping # Synchronizes custom chat visibility for the player model's typing gesture.
+---@field commands BWCommands # Routes chat and console input to one handler per command file.
+---@field cosmetics BWCosmetics # Server-managed body slots and their client-visible selections.
+---@field cosmeticshop BWCosmeticShop # Authorizes private purchases, sales, outfit changes and player gifts.
+---@field cppi BWCPPI # Adapts the BaseWars owner and permission checks to CPPI 1.3.
+---@field database BWDatabase # Server owner of player profiles, SQLite transactions and their audit records.
+---@field effectdamage BWEffectDamage # Applies player effects once per hit, including resisted BaseWars props.
+---@field effects BWEffects # Server authority for permanent and timed player effects.
+---@field electricinfo BWElectricInfo # Client power and upgrade labels.
+---@field basecomputer BWBaseComputer # Server sessions for physical equipment terminals.
+---@field defenses BWDefenses # Server combat checks shared by area devices and gas grenades.
+---@field trapeffects BWTrapEffects # Predicted movement and weapon restrictions from traps.
+---@field raidpulse BWRaidPulse # Server-side EMP and private equipment scan pulses during a raid.
+---@field entityinfo BWEntityInfo # Camera-facing owner labels and optional status rows for targeted objects.
+---@field escapemenu BWEscapeMenu # Owns the client pause popup and its temporary orbit camera.
+---@field factionmanager BWFactionManager # Authoritative membership, invitations and reconnect reservations for this map.
+---@field factions BWFactions # Public faction snapshots shared by the authoritative server and read-only clients.
+---@field fadingdoors BWFadingDoors # Key bindings and temporary door opening.
+---@field fire BWFire # Server damage and propagation from burning BaseWars structures.
+---@field graphics BWGraphics # Personal graphics settings for BaseWars cameras, menus and optional effects.
+---@field helmet BWHelmet # Tracks temporary head protection separately from saved cosmetics.
+---@field hud BWHUD # Draws the local profile, vitals and active weapon's ammunition.
+---@field killfeed BWKillFeed # Displays player, NPC and world deaths as individual HUD cards.
+---@field loadout BWLoadout # Grants the shared spawn weapons and the player's group additions.
+---@field mapzones BWMapZones # Shares height boundaries between server damage and local hazard feedback.
+---@field media BWMedia # Validates direct and embedded links and authorizes playback controls on the server.
+---@field menu BWMenuModule # Client-owned section registry and keyboard shortcuts for the common menu.
+---@field modelinventory BWModelInventory # Owns durable Workshop receipts and the single worn player model per account.
+---@field movement BWMovement # Handles predicted jumps, server movement settings and landing damage.
+---@field notify BWNotify # Delivers private messages and manages the local notification stack.
+---@field npc BWNextBots # Server factory and sound dispatch for active BaseWars NextBots.
+---@field ownership BWOwnership # Tracks the server identity behind each spawned object independently of factions.
+---@field pickups BWPickups # Creates funded cash pickups and individual weapon cases on the server.
+---@field playback BWPlayback # Client playback and television rendering for nearby equipment.
+---@field playerconnections BWPlayerConnections # Replaces native join and leave lines with configured chat announcements.
+---@field playerdata BWPlayerData # Read-only client cache for fields sent by the server.
+---@field playtime BWPlayTime # Credits online seconds to the active player profile.
+---@field promocodes BWPromoCodes # Validates promo rewards and processes player claims and admin requests.
+---@field propactivity BWPropActivity # Tracks physical props and recent building activity for server diagnostics.
+---@field propghosting BWPropGhosting # Prevents Physics Gun assemblies from pushing players or other props.
+---@field prophealth BWPropHealth # Shares model settings between spawn restrictions, previews and server damage.
+---@field proppermissions BWPropPermissions|BWPropMenu # Server prop permissions or client sharing menu in the current realm.
+---@field propprotection BWPropProtection # Permission bits and server policy shared by Sandbox, CPPI and the Q menu.
+---@field propshadows BWPropShadows # Local shadow overrides limited to networked physics props.
+---@field raids BWRaids # Server authority for combat between two fixed rosters and their property.
+---@field raidscanner BWRaidScanner # Private faction intelligence and validated requests from F4 or addons.
+---@field referrals BWReferrals # Tracks invitation progress and awards both participants on completion.
+---@field refunds BWRefunds # Tracks paid shop items and settles lost property once per receipt.
+---@field renderbudget BWRenderBudget # Shared client visibility and sampling rules for camera-facing labels.
+---@field reputation BWReputation # Resolves public reputation rules identically for server rewards and client displays.
+---@field requeststats BWRequestStats # Bounded server-side counters for incoming BaseWars traffic.
+---@field shop BWShop # Shares purchase requirements between the Q menu and server commands.
+---@field skillbuild BWSkillBuild # Structural attacks, reinforcement and paid field repairs.
+---@field skillcombat BWSkillCombat # Player attacks, movement triggers and short-lived offensive effects.
+---@field skilldefense BWSkillDefense # Resolves conditional defenses and post-hit recovery.
+---@field skillmove BWSkillMove # Predicted air jumps and private technique status for F4.
+---@field skillstate BWSkillState # Authoritative learned ranks, equipped techniques and persistent timers.
+---@field skilltree BWSkillTree # Shared catalog, prerequisite graph and point calculations.
+---@field skillvitals BWSkillVitals # Resolves spawn bonuses, out-of-combat recovery and kill rewards.
+---@field spawnmenu BWSpawnMenu # Filters Sandbox creation tabs, search results and Tool Gun entries.
+---@field spawnpoint BWSpawnPoint # Reserves a personal powered pad for one ordinary death.
+---@field spawnprotection BWSpawnProtection # Blocks damage for eligible lives until the configured time or an exit condition.
+---@field spawnrestrictions BWSpawnRestrictions # Shares role permissions between the Q menu and Sandbox action checks.
+---@field thirdview BWThirdView # Owns the local shoulder camera, its controls and the projected crosshair.
+---@field upgrades BWUpgrades # Common pricing and payment for targeted and nearby upgrades.
+---@field weaponbin BWWeaponBin # Binds each one-time menu to its source and original case objects.
+---@field weaponfactory BWFactoryServer # Authorizes private recipe selections and reserves one paid order per factory.
+---@field workshopmodels BWWorkshopModels # Shares verified player models and coordinates client downloads.
+
 ---@class BWLoader # Persistent state shared by all autoloaded folders in this realm.
 ---@field Files table<string, BWLoaderFile> # Discovered scripts keyed by path relative to the gamemode directory.
----@field Modules table<string, BWModule> # Active modules keyed by filename ID without the realm prefix or extension.
+---@field Modules BWModuleRegistry # Active modules keyed by filename ID without the realm prefix or extension.
 ---@field Fonts table<string, table[]> # Client font names grouped by configuration key and display scale.
 ---@field fontCache table<string, boolean> # Registered resource paths on the server or font names on the client.
 ---@field fontConfig? table # Last font configuration processed in this realm, absent before startup.
@@ -70,12 +172,16 @@ local function loadLocalization()
     local root = "resource/localization/"
     local _, locales = file.Find(root .. "*", "GAME")
     loader.localizationCache = loader.localizationCache or {}
+    BW.LocaleFiles = {}
 
     for _, locale in ipairs(locales or {}) do
         local path = root .. locale .. "/basewars.properties"
-        if not loader.localizationCache[path] and file.Exists(path, "GAME") then
-            resource.AddFile(path)
-            loader.localizationCache[path] = true
+        if file.Exists(path, "GAME") then
+            BW.LocaleFiles[locale:lower()] = path
+            if not loader.localizationCache[path] then
+                resource.AddFile(path)
+                loader.localizationCache[path] = true
+            end
         end
     end
 end
@@ -123,7 +229,10 @@ function Module:Timer(name, delay, repetitions, callback)
     local id = "BW.Module." .. self.ID .. "." .. self._generation .. "." .. name
     timers[id] = true
     timer.Create(id, delay, repetitions, function()
-        if self._timers == timers then callback(self) end
+        if self._timers ~= timers then return end
+        -- A one-shot callback can immediately schedule its successor under the same name.
+        if repetitions == 1 then timers[id] = nil end
+        callback(self)
     end)
 
     return id
@@ -406,7 +515,9 @@ local function resolve(files, dirty)
         for _, dependency in ipairs(mod.Dependencies) do
             if not visit(dependency) then
                 if candidates[dependency] == nil then
-                    log.error(tag, mod.File, "missing dependency:", dependency)
+                    log.error(tag, string.format(
+                        "Cannot start %s. Missing dependency '%s'. Check %s_%s.lua or sh_%s.lua in the module folders.",
+                        mod.File, dependency, realm, dependency, dependency))
                 else
                     log.warn(tag, mod.File, "blocked by:", dependency)
                 end
@@ -443,8 +554,9 @@ local function unload(keep)
     loader.order = {}
 end
 
---- Applies the current set of module definitions in dependency order. Returns nothing.
+--- Applies the current set of module definitions in dependency order.
 ---@param force boolean # Request a content check after startup or a native Auto Refresh event.
+---@return boolean changed # True when the scan required a reload, false on an unchanged pass.
 local function refresh(force)
     local started = SysTime()
     if SERVER and force then
@@ -455,7 +567,7 @@ local function refresh(force)
         run("sh_config.lua", "Fonts", loadFonts)
     end
     local files, changed, dirty = scan(force)
-    if not changed then return end
+    if not changed then return false end
 
     local order, keep, total = resolve(files, dirty)
     unload(keep)
@@ -480,6 +592,7 @@ local function refresh(force)
     loader.started = true
     log.info(tag, string.format("%s: %d active, %d started, %d skipped in %.3f ms",
         action, count, initialized, total - count, (SysTime() - started) * 1000))
+    return true
 end
 
 local watchID = "BW.Loader.Watch"
@@ -502,13 +615,24 @@ local function watchLocalFiles()
         if not IsValid(ply) or not ply:IsListenServerHost() then return end
     end
 
-    -- Dynamic files can be missed by Auto Refresh. Only the listen host polls.
+    -- Keep checking recent saves at one-second resolution. Native refreshes restart this
+    -- window immediately, even when the fallback poll for dynamic files has backed off.
+    local quiet, skip = 0, 0
     timer.Create(watchID, 1, 0, function()
         if not BW.Config.Debug then
             stopWatching()
             return
         end
-        refresh(false)
+        if skip > 0 then
+            skip = skip - 1
+            return
+        end
+        if refresh(false) then
+            quiet = 0
+        else
+            quiet = quiet + 1
+            if quiet >= 5 then skip = 3 end
+        end
     end)
 end
 
