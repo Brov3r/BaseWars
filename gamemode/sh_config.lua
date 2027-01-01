@@ -907,6 +907,7 @@ BW.Config = {
         --- Weapon class names in grant order. This list is shared by all players.
         Weapons = {
             "hands",
+            "weapon_fists",
             "weapon_physgun",
             "weapon_physcannon",
             "gmod_camera",

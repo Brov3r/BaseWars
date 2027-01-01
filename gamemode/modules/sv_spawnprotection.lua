@@ -136,7 +136,13 @@ function MODULE:Init()
     self:Hook("CPPIAssignOwnership", self.OnTransfer)
     self:Hook("StartCommand", function(mod, ply)
         local shield = protectedLife(mod, ply)
-        if not shield or not shield.checkOwner or not ownership:GetKey(ply) then return end
+        if not shield then return end
+        -- Fists are part of the spawn kit, so drawing them is safe but throwing a punch ends protection.
+        if settings.EndOnWeapon and (ply:KeyDown(IN_ATTACK) or ply:KeyDown(IN_ATTACK2)) then
+            local weapon = ply:GetActiveWeapon()
+            if IsValid(weapon) and weapon:GetClass() == "weapon_fists" then return clear(mod, ply) end
+        end
+        if not shield.checkOwner or not ownership:GetKey(ply) then return end
         shield.checkOwner = nil
         if hasPurchases(ply) then clear(mod, ply) end
     end)
