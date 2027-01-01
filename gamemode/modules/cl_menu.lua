@@ -59,6 +59,11 @@ local function resolveIcon(icon, id)
     return assert(icon, "Missing menu icon for " .. id)
 end
 
+--- Discards cached page visibility after an access change. Client only. Returns nothing.
+function MODULE:Invalidate()
+    close()
+end
+
 local function prepare(id, section, category, order)
     assert(type(id) == "string" and id ~= "" and not sections[id], "Invalid or duplicate menu section")
     assert(type(section.Label) == "string" and type(section.Panel) == "string"
@@ -177,6 +182,22 @@ local function toggle()
     window = panel
     panel:Open(sections, order, MODULE.State)
     panel:MakePopup()
+end
+
+--- Opens a registered, visible section or reactivates it with a new selection. Client only.
+---@param id string # Requested section ID from the owning module.
+---@return boolean opened # False if hidden, unavailable or blocked by another panel.
+function MODULE:OpenSection(id)
+    local section = sections[id]
+    if not section or section.Enabled and not section.Enabled() then return false end
+    if not IsValid(window) then
+        self.State.active = id
+        toggle()
+        return IsValid(window) and window.Active == id
+    end
+    if window.Active ~= id then return window:Select(id) end
+    if section.Open then section.Open(window.Page, window, id) end
+    return true
 end
 
 local function escape()

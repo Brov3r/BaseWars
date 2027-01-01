@@ -1135,6 +1135,7 @@ BW.Config = {
 
             --- Command hints use the canonical names in Commands.Options, including for aliases.
             Commands = {
+                buy = "<catalog ID>   Buy an item",
                 drop = "Drop your active weapon",
                 dropmoney = "<amount>   Drop cash",
                 faction = "<action>   Manage your faction",
@@ -1354,6 +1355,7 @@ BW.Config = {
         Folders = {
             { path = "vgui",     first = { "cl_menu.lua" } }, -- Load shared page controls before their consumers.
             { path = "commands", owner = "commands" },
+            { path = "commands/admin", owner = "admincommands" },
             { path = "modules",  modules = true }
         }
     },
@@ -1373,9 +1375,11 @@ BW.Config = {
         --- Aliases = { "tp" } adds both /tp and bw_tp. Roles = { "vip", "superadmin" } limits
         --- access to exact group names. Cooldown = 0 keeps only MinInterval. Use MinArgs and MaxArgs to
         --- restrict the argument count, e.g. MinArgs = 1, MaxArgs = 1 for exactly one argument.
+        --- F4 uses Argument for a single field, otherwise a full argument line unless MaxArgs is zero.
+        --- File commands keep their own feedback and never broadcast admin announcements.
         Options = {
             --- Accept only the catalog ID. Chat and Q menu purchases share the same cooldown.
-            buy = { Cooldown = 0.5, MinArgs = 1, MaxArgs = 1 },
+            buy = { Cooldown = 0.5, MinArgs = 1, MaxArgs = 1, Argument = "product" },
             --- One limit covers every faction action, including password attempts.
             faction = { Cooldown = 1, MaxArgs = 4 },
             --- Local outline preference, independent of the leader's settings.
@@ -1385,7 +1389,7 @@ BW.Config = {
             --- Drop only the currently held weapon. Never accept a class from the client.
             drop = { Cooldown = 1, MaxArgs = 0 },
             --- Limit world pickups and immediate balance writes. Economy.MaxDropAmount caps each stack.
-            dropmoney = { Cooldown = 2, MinArgs = 1, MaxArgs = 1 }
+            dropmoney = { Cooldown = 2, MinArgs = 1, MaxArgs = 1, Argument = "number" }
         }
     },
 
