@@ -89,6 +89,7 @@ end
 return function(ply, args)
     if not IsValid(ply) or not ply:IsPlayer() then return end
     local text, kind = BW.Config.Text.Shop, BW.NotifyType
+    if BW.IsBuildBanned(ply) then return ply:ChatPrint(BW.Config.Text.Admin.BuildBlocked) end
     local shop, rules = BW.Loader.Modules.shop, BW.Loader.Modules.spawnrestrictions
     local ownership = BW.Loader.Modules.ownership
     --- The shop depends on server ownership even when CPPI is disabled.
@@ -97,7 +98,7 @@ return function(ply, args)
     ---@cast shop BWShop
     --- The same tab permission controls visibility and server access.
     ---@cast rules BWSpawnRestrictions
-    local group = ply:GetUserGroup()
+    local group = BW.RoleID(ply)
     if not shop or not rules or not rules:IsAllowed(group, "Tabs", "shop", true)
         or not ply:Alive() or ply:InVehicle() or ply:GetObserverMode() ~= OBS_MODE_NONE or ply:Team() == TEAM_SPECTATOR then
         ply:Notify(kind.Error, text.Unavailable)

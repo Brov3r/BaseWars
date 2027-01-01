@@ -58,7 +58,7 @@ local function tooltip(item, digits)
     })
     return string.Interpolate(text.Tooltip, {
         item = text.Items[item.ID], price = price, level = item.Level or BW.Config.Database.Tables.Profile.Fields.Level.Min,
-        role = item.Role and string.Interpolate(text.TooltipRole, { role = text.Roles[item.Role] }) or "",
+        role = item.Role and string.Interpolate(text.TooltipRole, { role = text.Roles[item.Role] or item.Role }) or "",
         limit = item.Limit and string.Interpolate(text.TooltipLimit, { limit = item.Limit }) or ""
     })
 end
@@ -91,7 +91,7 @@ local function addCard(grid, item, prices)
     local price = string.Interpolate(text.Price, { currency = economy.Currency, amount = amount })
     local amountFont = fits(price, priceFont) and priceFont or smallPriceFont
     local level = item.Level and string.Interpolate(text.Level, { level = item.Level })
-    local role = item.Role and string.Interpolate(text.Role, { role = text.CardRoles[item.Role] or text.Roles[item.Role] })
+    local role = item.Role and string.Interpolate(text.Role, { role = text.CardRoles[item.Role] or text.Roles[item.Role] or item.Role })
     local requirementFont = labelFont
     if (level and not fits(level, labelFont)) or (role and not fits(role, labelFont)) then
         requirementFont = smallLabelFont
@@ -221,7 +221,7 @@ local function createShop()
         --- The shop dependency installs these readers through playerdata.
         ---@cast ply BWShopPlayer
         if not IsValid(ply) or not ply.GetMoney then return end
-        local money, currentLevel, currentGroup = ply:GetMoney(), ply:GetLevel(), ply:GetUserGroup()
+        local money, currentLevel, currentGroup = ply:GetMoney(), ply:GetLevel(), BW.RoleID(ply)
         if not money or not currentLevel then return end
         if balance == money and level == currentLevel and group == currentGroup then return end
         balance, level, group = money, currentLevel, currentGroup

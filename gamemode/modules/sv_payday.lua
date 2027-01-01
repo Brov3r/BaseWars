@@ -108,7 +108,8 @@ local function pay(ply)
     local balance = ply:GetMoney()
     if balance == nil then return false end
 
-    local role = roles[ply:GetUserGroup()]
+    local roleID = BW.RoleID(ply)
+    local role = BW.Role(roleID)
     local factors = role and role.Payday or defaults
     local amount = cashReward(balance, factors.Money or 1)
     if amount > 0 then

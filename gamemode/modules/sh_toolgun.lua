@@ -28,7 +28,8 @@ local function guard(_, gun)
         local ply = weapon:GetOwner()
         -- OwnerChanged and OnRemove still need access to release ghost entities.
         if not IsValid(ply) or not ply:IsPlayer() then return tool end
-        if rules:IsAllowed(ply:GetUserGroup(), "Tools", tool.Mode) then return tool end
+        if not BW.IsJailed(ply) and not BW.IsBuildBanned(ply)
+            and rules:IsAllowed(BW.RoleID(ply), "Tools", tool.Mode) then return tool end
 
         -- Returning early from Sandbox's Think skips its normal mode switch cleanup.
         if weapon.current_mode and weapon:GetMode() == tool.Mode then

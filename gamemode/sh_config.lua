@@ -3,6 +3,67 @@ BW.Config = {
     --- When disabled, the loader relies on GMod's Auto Refresh events.
     Debug = true,
 
+    --- Disable Enabled to return all group decisions to GMod and stop enforcing BaseWars bans.
+    Admin = {
+        Enabled = true,
+        Menu = true, -- Hide only the F4 category when false.
+        SyncUserGroup = true, -- Mirror the single active role into GMod. Disable for external group managers.
+        Autocomplete = true,
+        MaxTargets = 16, -- Limit explicit #ID lists. The * selector resolves everyone on the server.
+        MaxDuration = 315360000, -- Seconds. A year is 365 days. Bare numbers still mean minutes.
+        --- Client display callbacks keyed by command Column. Declare the matching title in Text.Admin.Columns.
+        PlayerColumns = {},
+        --- Announce successful staff actions. Audience is all, staff or actor. Hidden names never leave the server.
+        Announcements = {
+            Enabled = true, Audience = "all", HideActor = false, HideTarget = false,
+            --- Palette keys for both player names, the action phrase and validated command arguments.
+            Colors = { Player = "Teal", Action = "Gray100", Argument = "Amber" },
+            --- Set a command to false to suppress it independently of admin audit logging.
+            Commands = { noclip = false, spectate = false, unspectate = false, who = false, warnings = false, announce = false }
+        },
+        Message = "bw_Admin",
+        --- SteamID64 keys set to true have the same protected access as the listen host.
+        Owners = {},
+        --- Grant registered permissions to additional staff roles by default, independently of the role tree.
+        --- Explicit permission overrides in F4 take priority. No role metadata or shop access is shared here.
+        DefaultGrants = {
+            --- Include both administrators in default moderation permissions.
+            moderator = { admin = true, superadmin = true },
+            --- Include superadmins in default administrative permissions.
+            admin = { superadmin = true }
+        },
+        --- Control player pickup independently of prop protection and command-based freezing.
+        Physgun = { Enabled = true, Freeze = true, Range = 1500 },
+        --- Limit polls to one at a time. MaxOptions accepts 2–6 custom answers, excluding the question.
+        Votes = { Seconds = 60, DefaultBanSeconds = 3600, MaxOptions = 6 },
+        --- Limit one-shot game view requests per subject across all staff. Disable with Commands.screenshot.Enabled.
+        Screenshot = {
+            Message = "bw_AdminScreenshot",
+            TargetCooldown = 60, -- Seconds before another request for the same player.
+            Quality = 65 -- JPEG quality from 1 to 100. Oversized frames are rejected.
+        },
+        --- Batch frequent events and discard the oldest rows by age and approximate row budget.
+        Logs = {
+            RetentionDays = 7, MaxRows = 150000, BatchSize = 250, FlushSeconds = 2,
+            --- Disable categories here to stop collecting them, including public chat.
+            Categories = {
+                admin = true, connections = true, kills = true, damage = true, chat = true,
+                money = true, purchases = true, props = true, reports = true
+            }
+        },
+        --- Restrict the give command and role loadouts to reviewed weapon classes.
+        Weapons = {
+            "weapon_pistol", "weapon_357", "weapon_smg1", "weapon_ar2", "weapon_shotgun",
+            "weapon_crossbow", "weapon_crowbar", "weapon_stunstick", "weapon_physgun", "gmod_tool"
+        },
+        --- Add commands/admin/sv_<name>.lua returning a factory like sv_heal.lua, then add Text.Admin.Help[name].
+        --- Use Console = true in the definition only if the handler accepts a server console or RCON caller.
+        --- Text.Admin.Actions[name] is optional. User commands and definitions with Announce = false stay silent.
+        --- Use Enabled, Provider (module ID), Suggest, Aliases, Multi, Column or Cooldown per canonical command.
+        --- Multi accepts comma-separated #IDs in the first player argument, including in chat.
+        Commands = {}
+    },
+
     --- Writes successful player actions to the server console through BW.Log, independently of database history.
     ServerLogs = {
         ShopPurchases = true, -- Include the catalog ID and the exact price after payment.
@@ -12,6 +73,280 @@ BW.Config = {
     --- Player-facing text. Translate the values and preserve the named placeholders.
     --- Console diagnostics, audit reasons and internal identifiers stay in code.
     Text = {
+        --- Labels and feedback shared by the admin pages, command registry and server checks.
+        Admin = {
+            Title = "Administration", Roles = "Roles", Settings = "Server", Commands = "Commands", Logs = "Logs",
+            Saved = "Changes saved.", Denied = "Insufficient access or protected target.",
+            Search = "Search", Refresh = "Refresh", Apply = "Apply", Reset = "Reset", Save = "Save role",
+            Create = "New role", Assign = "Assign", Revoke = "Revoke", RoleID = "Role ID",
+            Choose = "Select player", ChooseRole = "Select role", RolePlayer = "{name} · {role}",
+            Blank = "Blank fields inherit from the parent.", RoleHelp = "Use +name or -name, * for all, - for none.",
+            Grant = "Allow", Deny = "Deny", Default = "Inherit", Granted = "Allowed", Blocked = "Denied",
+            On = "On", Off = "Off", Run = "Run command", Range = "{min} – {max}", Select = "Select",
+            Confirm = "Confirm", Cancel = "Cancel", Prompt = "Run {command} {args}?",
+            Duration = "1y  1w  1d  1h  1m  1s", Timed = "Duration (e.g. 1h 30m)",
+            Permanent = "Blank or 0 = permanent", InvalidTime = "Use 1y, 1w, 1d, 1h, 1m or 1s. Combine units as 1h 30m.",
+            Profile = "General", Members = "Members", Tree = "Role hierarchy", Inheritance = "Inheritance",
+            Appearance = "Appearance", Income = "Payday multipliers", Loadout = "Weapons and drops",
+            Sandbox = "Sandbox access", NoParent = "Root role", System = "General access",
+            AccessHelp = "Choose whether to inherit, grant or block each permission.",
+            NoMembers = "No online players have this role.", NewRoleHint = "Enter a unique lowercase role ID.",
+            MembersHint = "Choose a player or paste their SteamID64. Leave the duration empty for a permanent role.",
+            CurrentRole = "Members · {role}", RoleTitle = "Role · {id}", NewMember = "Assign role",
+            Players = "Players", CommandList = "Commands", FilterLabel = "Event type", Sort = "Sort by", Period = "Period",
+            ServerOptions = "Server settings", Audit = "Event log", Details = "Details",
+            PermissionStatus = "Saved access · {status}", SearchPermissions = "Filter by permission or command",
+            Times = "{seconds} seconds", RoleChange = "Role {before} → {after} · {duration}",
+            ChangedRole = "Updated role {role}", ChangedSetting = "{option} · {before} → {after}",
+            Pickup = "Physgun pickup", Locked = "Physgun freeze", Released = "Physgun unfreeze",
+            FrozenProps = "Frozen props · {count}", RemovedProps = "Removed props · {count}",
+            PropInfo = "#{index} · {class} · {model} · HP {hp}/{max} · Owner {owner}",
+            PropOwner = "{name} [{id}]", BuildBlocked = "Building and tools are disabled for you.",
+            BuildRestored = "You can build and use tools again.",
+            Vanished = "You are hidden. Staff with permission can still see you.",
+            Visible = "You are visible again.",
+            ViewHint = "[chase | eyes]", Chase = "Third person", Eyes = "First person",
+            HistoryRange = "Blank = full retained history", HistoryMenu = "History requires the F4 administration menu and log access.",
+            Everyone = "Everyone (*)", AllSelected = "All eligible players", Staff = "Staff", Anonymous = "A player",
+            OptionalPlayer = "[player, defaults to you]", DefaultSelf = "No selection · applies to you",
+            OptionalDuration = "[duration]", NoExpiry = "Optional · blank or 0 for no timer",
+            TimeLimit = " for {duration}", Jailed = "This action is unavailable while jailed.",
+            CellOccupied = "Another player or cage is too close. Leave space around the target and try again.",
+            --- Private game view notifications, audit outcomes and controls in the screenshot viewer.
+            Screenshot = {
+                Requested = "Requesting a game view from {player}…",
+                Captured = "An administrator captured your game view, including the HUD.",
+                Busy = "A screenshot transfer is already in progress for one of these players.",
+                Cooldown = "Another snapshot of this player is available in {seconds}s.",
+                Human = "Only connected human players can provide a game view.",
+                Failed = "Game view unavailable or the image exceeded the transfer limit.",
+                Timeout = "The screenshot request timed out.",
+                Cancelled = "The screenshot request was cancelled.",
+                Delivered = "Game view sent to the requesting administrator.",
+                Title = "Game view · {player}", Details = "{steam}   ·   {time}   ·   {width} × {height}",
+                Date = "%Y-%m-%d %H:%M:%S", Fit = "Fit", Zoom = "{percent}%",
+                In = "Zoom in", Out = "Zoom out", Hint = "Scroll to zoom · Drag to pan"
+            },
+            ConsoleName = "Console",
+            Action = "{actor} used {command} on {target}.", GlobalAction = "{actor} used {command}.",
+            MoreTargets = "{names} +{count}", OfflineTarget = "An offline player",
+            Minutes = "{minutes}m", ReasonSuffix = " · {reason}",
+            --- Describe completed staff actions. Named fields are colored independently of their position.
+            --- Only successful targets are included. Free-form reasons are omitted when names are hidden.
+            Actions = {
+                kick = "{actor} kicked {target}{reason}.",
+                ban = "{actor} banned {target} · {duration}{reason}.",
+                banid = "{actor} banned {target} · {duration}{reason}.",
+                unban = "{actor} unbanned {target}.",
+                warn = "{actor} warned {target}{reason}.",
+                unwarn = "{actor} removed warning #{warning} from {target}.",
+                warnings = "{actor} checked warnings for {target}.",
+                mute = "{actor} muted {target} in chat{timeLimit}.",
+                unmute = "{actor} restored chat for {target}.",
+                buildban = "{actor} restricted building for {target}{timeLimit}.",
+                unbuildban = "{actor} restored building for {target}.",
+                gag = "{actor} muted {target} in voice chat{timeLimit}.",
+                ungag = "{actor} restored voice chat for {target}.",
+                silence = "{actor} silenced {target}{timeLimit}.",
+                unsilence = "{actor} restored text and voice chat for {target}.",
+                announce = "{actor} posted a server announcement.",
+                ["goto"] = "{actor} teleported to {target}.",
+                bring = "{actor} brought {target} to their location.",
+                send = "{actor} teleported {target} to {other}.",
+                ["return"] = "{actor} returned {target} to their previous location.",
+                teleport = "{actor} teleported {target}.",
+                freeze = "{actor} froze {target}{timeLimit}.", unfreeze = "{actor} unfroze {target}.",
+                jail = "{actor} jailed {target}{timeLimit}.", unjail = "{actor} released {target}.",
+                slay = "{actor} slew {target}.", respawn = "{actor} respawned {target}.",
+                spectate = "{actor} started spectating {target}{timeLimit}.", unspectate = "{actor} stopped spectating.",
+                god = "{actor} enabled invulnerability for {target}{timeLimit}.",
+                ungod = "{actor} disabled invulnerability for {target}.",
+                noclip = "{actor} toggled noclip{timeLimit}.",
+                hp = "{actor} set health for {target} to {number}.",
+                armor = "{actor} set armor for {target} to {number}.",
+                heal = "{actor} healed {target}.", strip = "{actor} disarmed {target}.",
+                give = "{actor} gave {weapon} to {target}.",
+                setmoney = "{actor} set the balance of {target} to {money}.",
+                addmoney = "{actor} gave {money} to {target}.",
+                takemoney = "{actor} took {money} from {target}.",
+                setcoins = "{actor} set {target}'s coin balance to {number}.",
+                addcoins = "{actor} increased {target}'s coin balance by {number}.",
+                takecoins = "{actor} reduced {target}'s coin balance by {number}.",
+                setlevel = "{actor} set the level of {target} to {number}.",
+                addexp = "{actor} gave {number} XP to {target}.",
+                setkarma = "{actor} set karma for {target} to {number}.",
+                cleanupprops = "{actor} removed props owned by {target}.",
+                freezeprops = "{actor} froze props owned by {target}.",
+                remove = "{actor} removed a prop.",
+                setrole = "{actor} assigned the {role} role to {target}{timeLimit}.",
+                removerole = "{actor} restored the default role for {target}.",
+                temprole = "{actor} assigned the {role} role to {target} for {duration}.",
+                who = "{actor} checked the role of {target}.",
+                changemap = "{actor} changed the map to {map}.",
+                restartmap = "{actor} restarted the map.",
+                cleanup = "{actor} removed props left by disconnected players."
+            },
+            PlayerSearch = "Name, SteamID or role", Clear = "Clear", Offline = "Offline SteamID64",
+            Selection = "{count} / {max} selected", Batch = "{command} · {done} of {total} completed · {skipped} skipped",
+            Limit = "Select at most {max} players.", Destination = "Destination", Target = "Target",
+            PlayerDetails = "{name} · {steam} · {steam64} · {role}", Alive = "Alive", Dead = "Dead",
+            --- Command-specific columns display only data already visible to the client.
+            Columns = { name = "Nickname", steam = "SteamID", role = "Role", health = "HP",
+                armor = "Armor", life = "Status", level = "Level", ping = "Ping", weapon = "Weapon" },
+            All = "All categories", Newest = "Newest first", Oldest = "Oldest first", Actor = "By player",
+            Category = "By category", Hours = "{hours} h", Filter = "Name, SteamID64 or event",
+            Page = "Page {page} / {pages}   ·   Records {total}", Prev = "Previous", Next = "Next", Copied = "Log entry copied.",
+            Parties = "{actor} → {target}", LogRow = "{time} · {category} · {parties} · {detail}",
+            Loading = "Loading…", Timeout = "No response. Refresh and try again.",
+            Native = "Garry's Mod", Mode = "BaseWars", UnsafeGroup = "Native admin groups also grant Sandbox privileges.",
+            Invalid = "Invalid input, expired selection or unavailable action.",
+            InvalidRole = "Check the role ID, parent, immunity, overrides and permissions.",
+            NoTarget = "Select one player by name, #ID or SteamID64.",
+            Failed = "The action failed. Check the server log.",
+            Usage = "Usage: {usage}",
+            Notice = "{player} · {message}", Identity = "{player} · #{id} · {steam} · {role}",
+            Report = "Report #{id} from {player} about {target} · {reason}",
+            ReportDuplicate = "You already have an open report about this player.",
+            ReportFull = "The report queue is full. Contact a staff member.",
+            ReportTaken = "Another staff member is handling this report.",
+            ReportMissing = "This report is no longer open.",
+            ReportClaim = "Claim the report before taking action.",
+            ReportBlocked = "Some players could not be returned. Check their positions, restrictions and your permissions.",
+            ReportMove = "No eligible players could be moved. Check the destination and player state.",
+            VoteBusy = "A vote is already running.", VoteEmpty = "No eligible voters are connected.",
+            VoteInvalid = "Enter a question and at least two unique choices separated by | (up to 40 bytes each). Leave choices blank for Yes / No.",
+            VoteLimit = "Too many vote options. Remove extra choices and try again.",
+            --- HUD controls and public tallies for polls and binding staff votes.
+            Votes = {
+                Title = "Server vote", Time = "{seconds}s", Hint = "Open {key} to vote", Key = "C",
+                Pick = "Choose one option", Voted = "Vote recorded", Watching = "Voting already in progress",
+                Yes = "Yes", No = "No", Options = "Options · {count} / {max}", OptionHint = "Option 1 | Option 2 | …   (blank for Yes / No)",
+                OptionalReason = "[reason]", Reason = "By player vote", DefaultBan = "Blank = {seconds}s",
+                Started = "Vote started · {question}", Map = "Change the map to {map}?",
+                Kick = "Kick {player}?", Ban = "Ban {player} · {duration}?",
+                Mute = "Mute {player} in chat · {duration}?", Gag = "Mute {player} in voice · {duration}?",
+                Count = "{choice} ({count})", Summary = "Vote · {question} · {cast}/{total} voted",
+                Winner = "Winner · {choice}", Tie = "Tie · no winner", Empty = "No votes received",
+                Passed = "Vote passed", Failed = "No absolute majority", Cancelled = "Vote cancelled",
+                Unavailable = "Vote passed but the action is no longer available.",
+                Required = "{count} yes votes required", Result = "{outcome} · {counts}"
+            },
+            --- Queue labels, private updates and audit entries for the current map's reports.
+            Reports = {
+                Title = "Reports", Queue = "Open reports · {count}", Empty = "No open reports.",
+                Reporter = "Reported by", Target = "Reported player", Reason = "Reason", Offline = "Offline",
+                Open = "Unassigned", Mine = "Assigned to you", Owner = "Assigned to {name}",
+                Number = "#{id}   ·   {time}", Date = "%d.%m %H:%M", Claim = "Claim report", Release = "Release",
+                Goto = "Go to", Bring = "Bring", Both = "Bring both", Return = "Return all ({count})",
+                History = "History", Watch = "First person", Resolve = "Close report", Outcome = "Resolution",
+                Hint = "Describe the outcome for the reporter", Actions = "Quick actions",
+                Confirm = "Close report #{id} and send the resolution to the reporter?",
+                ReturnHint = "Return the players you moved before closing the report.",
+                Submitted = "Report #{id} submitted. Staff have been notified.",
+                Accepted = "Report #{id} is now being handled.", Released = "Report #{id} is back in the queue.",
+                Closed = "Report #{id} closed · {reason}", Moved = "Report #{id} · Moved {count} of {total}",
+                Event = "Report #{id} · {action}", Created = "Report #{id} · {reason}",
+                Row = "#{id} · {player} → {target} · {status} · {reason}",
+                Identity = "{name} · {key}", Search = "ID, player or reason", Back = "Back to reports",
+                Position = "{role} · {status}", Online = "Online", Stop = "Stop watching"
+            },
+            Banned = "Banned until {untilDate} · {reason}", Forever = "permanent",
+            Warning = "Warning · {reason}", WarningRow = "#{id} · {reason}", Empty = "No matching records.",
+            Muted = "Your chat is muted.", Playtime = "Playtime · {minutes} min",
+            CommandHint = "{args}   {description}", List = "Available commands · {commands}",
+            LogPermission = "View log · {category}", World = "World",
+            --- Friendly titles for the allowlisted ConVars and live BaseWars settings.
+            Options = {
+                sv_gravity = "Gravity", sv_friction = "Ground friction", sv_maxvelocity = "Maximum velocity",
+                sv_alltalk = "Global voice chat", sbox_maxprops = "Props per player", sbox_maxragdolls = "Ragdoll limit",
+                sbox_maxvehicles = "Vehicle limit", sbox_maxnpcs = "NPC limit", sbox_maxsents = "Entity limit",
+                sbox_noclip = "Allow noclip", sbox_godmode = "Global invulnerability", sbox_playershurtplayers = "PvP",
+                voice = "Proximity voice", radius = "Voice radius", spatial = "Directional voice",
+                protection = "Spawn protection", duration = "Protection time (s)", weapon = "End protection on weapon pickup",
+                purchase = "End protection on purchase", faction = "End protection on joining a faction",
+                refunds = "Automatic shop refunds",
+                money = "Drop money on death", weapons = "Drop weapons on death", percent = "Default drop (%)",
+                balance = "Minimum balance for drops", maxdrop = "Maximum drop amount", karma = "Payday karma",
+                minimum = "Minimum payday", maximum = "Maximum payday", bunnyhop = "Automatic jumping",
+                fall = "Fall damage", damage = "Fall damage at reference speed", jump = "Jump power",
+                walk = "Walk speed", run = "Run speed", slow = "Slow walk speed", ladder = "Ladder speed"
+            },
+            --- Categories also form the list of separately assignable log permissions.
+            Categories = {
+                admin = "Administration", connections = "Connections", kills = "Kills", damage = "Damage",
+                chat = "Public chat", money = "Balances", purchases = "Purchases", props = "Props", reports = "Reports"
+            },
+            --- The server stores one readable detail per event, grouping rapid hits by attacker and victim.
+            Events = {
+                Join = "Connected", Leave = "Disconnected", Buy = "{item} · {price}", Balance = "{before} → {after}",
+                Damage = "{weapon} · {damage} damage · {hits} hit(s)", Prop = "{model} · {position}"
+            },
+            --- Argument labels are shared by command usage hints and generated F4 forms.
+            Args = {
+                target = "player", any = "player", self = "player or ^", other = "destination",
+                account = "player or SteamID64", steam = "SteamID64", duration = "duration",
+                number = "amount", reason = "reason", text = "message", role = "role",
+                weapon = "weapon class", map = "map", warning = "warning ID",
+                view = "Camera", ticket = "report ID",
+                poll = "Question | Option 1 | Option 2",
+                product = "catalog ID", arguments = "Arguments (use quotes around names with spaces)"
+            },
+            --- Short descriptions accompany each registered command in F4 and chat completion.
+            Help = {
+                buy = "Buy a catalog item", sell = "Sell the equipment you are aiming at",
+                faction = "Manage your faction", dropmoney = "Drop cash",
+                givecoins = "Send coins to another player", giftitem = "Give your cosmetic or buy one as a gift",
+                kick = "Disconnect a player", ban = "Ban a player", banid = "Ban by SteamID64", unban = "Revoke a ban",
+                warn = "Issue a warning", unwarn = "Remove a warning", warnings = "Show recent warnings",
+                mute = "Mute text", unmute = "Restore text", gag = "Mute voice", ungag = "Restore voice",
+                silence = "Mute voice and text", unsilence = "Restore voice and text",
+                adminchat = "Send a staff message", announce = "Broadcast a message",
+                ["goto"] = "Go to a player", bring = "Bring a player", send = "Send to another player",
+                ["return"] = "Return to the previous position", teleport = "Teleport to your aim point",
+                freeze = "Freeze in place", unfreeze = "Release a frozen player", jail = "Lock a player in a cage",
+                unjail = "Release from confinement", slay = "Kill a player", respawn = "Respawn a player",
+                spectate = "Follow a player in third or first person", unspectate = "Stop spectating",
+                propinfo = "Inspect the object under your crosshair",
+                performance = "View server performance and spawn history",
+                history = "Open a player's history in the event log",
+                reports = "Open the report queue", claim = "Claim an open report", resolve = "Close a report with a resolution",
+                vote = "Start a poll", votemap = "Vote to change the map", votekick = "Vote to kick a player",
+                voteban = "Vote to ban a player", votemute = "Vote to mute text chat", votegag = "Vote to mute voice chat",
+                vanish = "Toggle invisibility or set its duration",
+                buildban = "Disable building and tools", unbuildban = "Restore building and tools",
+                screenshot = "Request a snapshot of a player's game view and HUD",
+                god = "Enable invulnerability", ungod = "Disable invulnerability", noclip = "Toggle free movement",
+                hp = "Set health", armor = "Set armor", heal = "Restore health", strip = "Remove weapons",
+                give = "Give an allowed weapon", setmoney = "Set balance", addmoney = "Credit money",
+                takemoney = "Debit money", setlevel = "Set level", addexp = "Give experience", setkarma = "Set karma",
+                setcoins = "Set coin balance", addcoins = "Add coins", takecoins = "Take coins",
+                cleanupprops = "Remove player props", freezeprops = "Freeze player props", remove = "Remove aimed prop",
+                setrole = "Assign role", removerole = "Restore user role", temprole = "Assign temporary role",
+                who = "Inspect player role and ID", changemap = "Change to an installed map",
+                restartmap = "Restart current map", cleanup = "Clean up disconnected players' props",
+                stopsound = "Stop local sounds", help = "List permitted commands", report = "Report a player",
+                staff = "List online staff", pm = "Send a private message", playtime = "Show your playtime", id = "Show your ID"
+            },
+            --- These keys also define the role form's wire order after alphabetical sorting.
+            Fields = {
+                parent = "Parent role", immunity = "Immunity (0–999)", prefix = "Chat prefix",
+                color = "Prefix color", icon = "Silk icon (icon16/name.png)",
+                Money = "Payday · money multiplier", Exp = "Payday · XP multiplier", Karma = "Payday · karma multiplier",
+                dropMoney = "Drop money", dropWeapons = "Drop weapons", percent = "Money dropped (%)",
+                weapons = "Extra weapons (space separated, - for none)",
+                Tabs = "Spawn tabs (+shop -props)", Tools = "Tools (+light -remover)", permissions = "Permissions"
+            },
+            --- Permission titles explain sensitive privileges outside the command list.
+            Permissions = {
+                ["roles.edit"] = "Create and edit roles", ["roles.assign"] = "Assign roles",
+                ["immunity.bypass"] = "Bypass role immunity (except server owners)",
+                ["vanish.see"] = "See hidden staff as translucent players",
+                ["server.edit"] = "Change server settings", ["physgun.move"] = "Move players",
+                ["physgun.freeze"] = "Freeze players with the Physics Gun", ["props.manage"] = "Manage prop permissions",
+                ["props.cleanup"] = "Manage player props", ["promo.manage"] = "Manage promo codes",
+                ["reports.read"] = "Receive and view reports", ["actions.read"] = "Receive staff action announcements"
+            }
+        },
         --- HUD readouts and voice range labels. Currency and digit grouping come from Economy.
         HUD = {
             Loading = "...",
@@ -665,18 +1000,19 @@ BW.Config = {
             MaxUses = 1000000,
             MaxHours = 87600,
 
-            --- Exact GetUserGroup names allowed to see the admin tab and manage all codes.
+            --- Fallback GetUserGroup names when BaseWars administration is disabled.
             --- Only grant this to trusted groups. They can issue currency, weapon and entity classes.
             AdminGroups = {
                 superadmin = true,
                 admin = false
             },
 
-            --- Checks the same group policy for F4 navigation and incoming requests. Shared.
-            ---@param ply Player # Player whose current server group determines access.
-            ---@return boolean allowed # True only for a valid player in an explicitly enabled group.
+            --- Checks the same management policy for F4 navigation and incoming requests. Shared.
+            ---@param ply Player # Player whose current permissions determine access.
+            ---@return boolean allowed # True with promo.manage or access through the fallback groups.
             CanManage = function(ply)
-                return IsValid(ply) and BW.Config.Rewards.PromoCodes.AdminGroups[ply:GetUserGroup()] == true
+                return IsValid(ply) and BW.HasAccess(ply, "promo.manage",
+                    BW.Config.Rewards.PromoCodes.AdminGroups[ply:GetUserGroup()] == true)
             end,
 
             --- Ordered admin fields. IDs also identify rewards stored in SQLite.
@@ -1066,6 +1402,15 @@ BW.Config = {
     Shop = {
         Distance = 128, -- Maximum reach in Source units from the buyer's eyes.
 
+        --- Each role can buy items available to its shop parent and all preceding roles.
+        --- Unlisted roles follow their normal Inherits field. This only affects purchases.
+        RoleParents = {
+            vip = "user",
+            moderator = "vip",
+            admin = "moderator",
+            superadmin = "admin"
+        },
+
         --- Sections and items appear in list order. IDs must be unique across the shop.
         --- Prices are positive whole currency units. Quote values above 9007199254740991 for exact arithmetic.
         --- Level and Role are inclusive minimums. Limit caps live copies per owner for that ID.
@@ -1110,9 +1455,8 @@ BW.Config = {
         end
     },
 
-    --- Role keys must match GetUserGroup() exactly. Omitted settings inherit the shared defaults.
-    --- Inherits names the parent for minimum shop role checks only. Omit it for the root.
-    --- Per-group permissions, loadouts and payday bonuses remain independent.
+    --- BaseWars resolves inherited fields before applying individual role overrides. Immunity protects peers.
+    --- With administration disabled, keys match GetUserGroup. Shop.RoleParents overrides Inherits for purchases.
     --- PrefixIcon sets the chat and scoreboard badge using a built-in Silk path such as "icon16/star.png".
     --- Missing badges fall back to the user role. The scoreboard gives bots a computer icon.
     --- Prefix is optional chat text. PrefixColor accepts Color(255, 160, 70) or a key in Palette, then Colors.Menu.
@@ -1128,6 +1472,7 @@ BW.Config = {
     Roles = {
         --- Regular players use the standard loadout, death drops and rewards.
         ["user"] = {
+            Immunity = 0,
             PrefixIcon = "icon16/user.png",
             Prefix = "[User]",
             PrefixColor = "Gray300",
@@ -1137,6 +1482,7 @@ BW.Config = {
 
         --- VIPs receive a cash bonus on payday.
         ["vip"] = {
+            Immunity = 10,
             Inherits = "user",
             PrefixIcon = "icon16/star.png",
             Prefix = "[VIP]",
@@ -1146,29 +1492,39 @@ BW.Config = {
             Payday = { Money = 1.2, Karma = 1, Exp = 1 }
         },
 
-        --- Moderators can buy VIP products at the standard payday rate.
+        --- Moderators inherit VIP shop access and payday bonuses unless overridden.
         ["moderator"] = {
+            Immunity = 40,
+            Prefix = "[Mod]",
             Inherits = "vip",
             PrefixIcon = "icon16/user_green.png"
         },
 
-        --- Admins have access to moderator products and their own tier.
+        --- Admins start with regular player benefits and their own administrative permissions.
         ["admin"] = {
-            Inherits = "moderator",
-            PrefixIcon = "icon16/user_red.png"
+            Immunity = 70,
+            Prefix = "[Admin]",
+            Inherits = "user",
+            PrefixIcon = "icon16/user_red.png",
+            --- Keep the BaseWars tabs and add the stock Sandbox prop browser.
+            SpawnMenu = {
+                --- Allow physical props outside the curated list without unlocking other Sandbox categories.
+                Tabs = { spawnlists = true }
+            }
         },
 
-        --- Superadmins keep the standard rewards and can receive extra tools.
+        --- Superadmins independently inherit regular player benefits and can receive extra tools.
         ["superadmin"] = {
-            Inherits = "admin",
+            Immunity = 100,
+            Inherits = "user",
             PrefixIcon = "icon16/shield.png",
             Prefix = "[Owner]",
             PrefixColor = Color(150, 225, 60),
             ExtraWeapons = {},
-            --- Empty lists keep the shared restrictions until this role explicitly overrides them.
+            --- Keep the BaseWars tabs and add the stock Sandbox prop browser.
             SpawnMenu = {
-                --- Set spawnlists = true here to grant the full Sandbox model browser and unrestricted props.
-                Tabs = {},
+                --- Allow physical props outside the curated list without unlocking other Sandbox categories.
+                Tabs = { spawnlists = true },
                 --- Grant or deny individual Tool Gun modes for this role.
                 Tools = {}
             },

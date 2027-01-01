@@ -14,7 +14,7 @@ MODULE.Dependencies = SERVER and { "propprotection", "prophealth" } or {}
 ---@param custom? boolean # True for a tab registered through the BaseWars API. Omit for Sandbox and addons.
 ---@return boolean allowed # Only custom tabs are enabled when neither configuration defines the entry.
 function MODULE:IsAllowed(group, list, id, custom)
-    local role = BW.Config.Roles[group]
+    local role = BW.Role(group)
     local overrides = role and role.SpawnMenu and role.SpawnMenu[list]
     if type(overrides) == "boolean" then return overrides end
     if overrides and overrides[id] ~= nil then return overrides[id] == true end
@@ -24,7 +24,7 @@ function MODULE:IsAllowed(group, list, id, custom)
 end
 
 local function alive(ply)
-    return IsValid(ply) and ply:IsPlayer() and ply:Alive()
+    return IsValid(ply) and ply:IsPlayer() and ply:Alive() and not BW.IsJailed(ply) and not BW.IsBuildBanned(ply)
 end
 
 ---@type BWPropHealth # The same model index supplies the server allowlist and health values.
@@ -32,7 +32,7 @@ local props
 
 local function canSpawnModel(mod, ply, model)
     if not alive(ply) or type(model) ~= "string" or model == "" then return false end
-    local group = ply:GetUserGroup()
+    local group = BW.RoleID(ply)
     if mod:IsAllowed(group, "Tabs", "spawnlists") then return end
     if not mod:IsAllowed(group, "Tabs", "props", true) then return false end
 
@@ -42,13 +42,13 @@ end
 -- A nil result leaves Sandbox limits and entity-specific permission checks in control.
 local function requireTab(id)
     return function(mod, ply)
-        if not alive(ply) or not mod:IsAllowed(ply:GetUserGroup(), "Tabs", id) then return false end
+        if not alive(ply) or not mod:IsAllowed(BW.RoleID(ply), "Tabs", id) then return false end
     end
 end
 
 local function canArmDupe(mod, ply)
     if not alive(ply) then return false end
-    local group = ply:GetUserGroup()
+    local group = BW.RoleID(ply)
     if not mod:IsAllowed(group, "Tabs", "dupes") or not mod:IsAllowed(group, "Tools", "duplicator") then
         return false
     end
@@ -58,7 +58,7 @@ end
 local protection
 
 local function canTool(mod, ply, trace, mode, _, button)
-    if not alive(ply) or not mod:IsAllowed(ply:GetUserGroup(), "Tools", mode) then return false end
+    if not alive(ply) or not mod:IsAllowed(BW.RoleID(ply), "Tools", mode) then return false end
     if CLIENT then return end
 
     local target = trace.Entity

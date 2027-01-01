@@ -34,7 +34,7 @@ end
 local function equip(mod, ply)
     if not IsValid(ply) then return true end
 
-    local role = BW.Config.Roles[ply:GetUserGroup()]
+    local role = BW.Role(BW.RoleID(ply))
     local granted = {}
     mod.State[ply] = granted
     local selected = grant(ply, BW.Config.Loadout.Weapons, granted)
@@ -54,7 +54,7 @@ function MODULE:IsSpawnWeapon(ply, class)
     if granted then return granted[class] == true end
 
     -- Players already alive when this module first loads have no recorded loadout.
-    local role = BW.Config.Roles[ply:GetUserGroup()]
+    local role = BW.Role(BW.RoleID(ply))
     if role and role.ExtraWeapons and table.HasValue(role.ExtraWeapons, class) then return true end
     return table.HasValue(BW.Config.Loadout.Weapons, class)
 end

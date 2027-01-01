@@ -6,3 +6,71 @@ GM.Author = "Brov3r"
 GM.Website = "https://github.com/Brov3r/BaseWars"
 
 BW = BW or {}
+
+--- Limits custom poll choices to the range supported by the ballot receiver. Shared.
+---@return integer limit # Maximum number of answers, clamped to two through six.
+function BW.VoteOptionLimit()
+    return math.Clamp(math.floor(tonumber(BW.Config.Admin.Votes.MaxOptions) or 6), 2, 6)
+end
+
+--- Checks if a vanished administrator should be absent from a viewer's world and player lists. Shared.
+---@param ply Player # Player being displayed or selected.
+---@param viewer? Player|table # Server-side recipient or console. Clients always use LocalPlayer.
+---@return boolean hidden # False for the subject, authorized staff or a visible subject.
+function BW.IsHidden(ply, viewer)
+    if not BW.Config.Admin.Enabled or not IsValid(ply) or not ply:IsPlayer() then return false end
+    local modules = BW.Loader.Modules
+    if CLIENT then
+        local admin = modules.admin
+        return admin ~= nil and admin.Hidden ~= nil and admin.Hidden[ply:UserID()] == true
+    end
+    local service = modules.adminvanish
+    return service ~= nil and service.Active[ply] ~= nil and viewer ~= ply and not modules.admin:Can(viewer, "vanish.see")
+end
+
+--- Reads the server-issued building restriction for Sandbox and shop checks. Shared.
+---@param ply Player # Player attempting to spawn or manipulate an object.
+---@return boolean restricted # True during a building ban on this connection.
+function BW.IsBuildBanned(ply)
+    return BW.Config.Admin.Enabled and IsValid(ply) and ply:GetNWBool("bw_BuildBan", false)
+end
+
+--- Checks authoritative confinement on the server and its predicted copy on clients. Shared.
+---@param ply Player # Player about to use a feature or move.
+---@return boolean jailed # False outside a current jail sentence or when administration is disabled.
+function BW.IsJailed(ply)
+    if not BW.Config.Admin.Enabled or not IsValid(ply) or not ply:IsPlayer() then return false end
+    if CLIENT then return ply:GetNWBool("bw_Jailed", false) end
+    local jail = BW.Loader.Modules.adminjail
+    return jail ~= nil and jail.Active[ply] ~= nil
+end
+
+--- Resolves the BaseWars role without replacing any Player metatable methods. Shared.
+---@param ply Player # Valid player whose public role is needed.
+---@return string id # BaseWars ID, or the external group when administration is disabled.
+function BW.RoleID(ply)
+    if not BW.Config.Admin.Enabled then return ply:GetUserGroup() end
+    local admin = BW.Loader.Modules.admin
+    if SERVER then return admin and admin:RoleID(ply) or "user" end
+    return ply:GetNWString("bw_Role", "user")
+end
+
+--- Reads inherited gameplay or presentation fields. Shared.
+---@param id string # Role ID from BW.RoleID.
+---@return table? role # Resolved role, or nil for an unknown external group.
+function BW.Role(id)
+    local admin = BW.Loader.Modules.admin
+    if admin and admin.Roles and admin.Roles[id] then return admin.Roles[id] end
+    return BW.Config.Roles[id]
+end
+
+--- Checks BaseWars access or the original policy when another admin system is in charge. Shared.
+---@param ply Player # Authenticated player on the server, local player on clients.
+---@param permission string # Registered permission key.
+---@param fallback boolean # External group policy used only with the module disabled.
+---@return boolean allowed # False before the role or permission has loaded.
+function BW.HasAccess(ply, permission, fallback)
+    if not BW.Config.Admin.Enabled then return fallback == true end
+    local admin = BW.Loader.Modules.admin
+    return admin ~= nil and admin:Can(ply, permission) == true
+end

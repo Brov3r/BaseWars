@@ -26,7 +26,7 @@ for _, id in ipairs(searchTabs) do reserved[id] = true end
 
 local function group()
     local ply = LocalPlayer()
-    return IsValid(ply) and ply:GetUserGroup() or "user"
+    return IsValid(ply) and BW.RoleID(ply) or "user"
 end
 
 --- Registers a Q menu tab during the owner's Init. Declare "spawnmenu" as a client dependency.

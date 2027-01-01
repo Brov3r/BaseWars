@@ -56,21 +56,26 @@ end
 --- Checks the two locks independently so both unmet requirements can be shown. Shared.
 ---@param item BWShopItem # Product from the local catalog.
 ---@param level integer? # Current profile level, or nil while waiting for synchronization.
----@param group string # Buyer's exact GetUserGroup result.
+---@param group string # Buyer's active role ID from BW.RoleID.
 ---@return boolean levelLocked # True when the required level has not been reached.
 ---@return boolean roleLocked # True for an unmet role or a broken or cyclic parent chain.
 function MODULE:GetLocks(item, level, group)
     local levelLocked = item.Level ~= nil and (level or 0) < item.Level
     if not item.Role then return levelLocked, false end
 
-    -- A valid chain ends at a root within at most one visit per configured role.
-    local roles, matched = BW.Config.Roles, false
+    local admin = BW.Loader.Modules.admin
+    --- The client receives the same role IDs and parent links as the server.
+    ---@cast admin { Roles?: table<string, table> }, +nil
+    local roles, matched = admin and admin.Roles or BW.Config.Roles, false
+    local parents = BW.Config.Shop.RoleParents
+    -- Require a valid path to the root even when the requested role matches before a cycle.
     for _ in pairs(roles) do
         local role = roles[group]
         if not role then return levelLocked, true end
         matched = matched or group == item.Role
-        if not role.Inherits then return levelLocked, not matched end
-        group = role.Inherits
+        local parent = parents[group] or role.Inherits
+        if not parent then return levelLocked, not matched end
+        group = parent
     end
     return levelLocked, true
 end
@@ -85,6 +90,6 @@ function MODULE:LockMessage(item, levelLocked, roleLocked)
     local template = levelLocked and text.NeedLevel or text.NeedRole
     if levelLocked and roleLocked then template = text.NeedBoth end
     return string.Interpolate(template, {
-        item = text.Items[item.ID], level = item.Level, role = text.Roles[item.Role]
+        item = text.Items[item.ID], level = item.Level, role = text.Roles[item.Role] or item.Role
     })
 end

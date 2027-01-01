@@ -100,7 +100,7 @@ local function dropMoney(ply, position, percent)
 
     local amount = big.Percent(balance, percent)
     if not amount then
-        BW.Log.warn(tag, "Invalid MoneyPercent for", ply:GetUserGroup(), percent)
+        BW.Log.warn(tag, "Invalid MoneyPercent for", BW.RoleID(ply), percent)
         return
     end
     if amount == 0 then return end
@@ -117,16 +117,17 @@ local function onDeath(mod, ply)
     if not IsValid(ply) or mod.State[ply] then return end
     mod.State[ply] = true
     ply:ShouldDropWeapon(false)
+    if BW.IsJailed(ply) then return end
     local position = ply:WorldSpaceCenter()
     if not util.IsInWorld(position) then return end
 
-    local role = BW.Config.Roles[ply:GetUserGroup()]
+    local role = BW.Role(BW.RoleID(ply))
     local settings = role and role.DeathDrops
     if setting(settings, "Weapons") then dropWeapons(ply, position) end
     if not setting(settings, "Money") then return end
     local percent = setting(settings, "MoneyPercent")
     if type(percent) ~= "number" then
-        BW.Log.warn(tag, "Missing or non-numeric MoneyPercent for", ply:GetUserGroup())
+        BW.Log.warn(tag, "Missing or non-numeric MoneyPercent for", BW.RoleID(ply))
         return
     end
     dropMoney(ply, position, percent)
