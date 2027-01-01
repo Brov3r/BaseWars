@@ -7,6 +7,24 @@ GM.Website = "https://github.com/Brov3r/BaseWars"
 
 BW = BW or {}
 
+--- Builds matching profile field indices on both realms, independent of Lua table order. Shared.
+---@return string[] keys # Synchronized field names indexed from one. Index zero ends a player's row.
+---@return number layout # Checksum of the field names, types and visibility for detecting mismatched configurations.
+---@return integer width # Number of bits used for each field index, including the row terminator.
+function BW.ProfileSyncLayout()
+    local fields = BW.Config.Database.Tables.Profile.Fields
+    local keys, spec = {}, {}
+    for key, field in pairs(fields) do
+        if field.Sync then keys[#keys + 1] = key end
+    end
+    table.sort(keys)
+    for i, key in ipairs(keys) do
+        local field = fields[key]
+        spec[i] = key .. ":" .. field.Type .. ":" .. field.Sync
+    end
+    return keys, tonumber(util.CRC(table.concat(spec, ","))), #keys <= 255 and 8 or 16
+end
+
 --- Limits custom poll choices to the range supported by the ballot receiver. Shared.
 ---@return integer limit # Maximum number of answers, clamped to two through six.
 function BW.VoteOptionLimit()
@@ -25,7 +43,8 @@ function BW.IsHidden(ply, viewer)
         return admin ~= nil and admin.Hidden ~= nil and admin.Hidden[ply:UserID()] == true
     end
     local service = modules.adminvanish
-    return service ~= nil and service.Active[ply] ~= nil and viewer ~= ply and not modules.admin:Can(viewer, "vanish.see")
+    return service ~= nil and service.Active[ply] ~= nil and viewer ~= ply
+        and (not viewer or not modules.admin:Can(viewer, "vanish.see"))
 end
 
 --- Reads the server-issued building restriction for Sandbox and shop checks. Shared.
@@ -51,7 +70,11 @@ end
 function BW.RoleID(ply)
     if not BW.Config.Admin.Enabled then return ply:GetUserGroup() end
     local admin = BW.Loader.Modules.admin
-    if SERVER then return admin and admin:RoleID(ply) or "user" end
+    if SERVER then
+        --- Only the server resolves a role from the private account cache.
+        ---@cast admin BWServerAdmin
+        return admin and admin:RoleID(ply) or "user"
+    end
     return ply:GetNWString("bw_Role", "user")
 end
 
@@ -77,11 +100,12 @@ end
 
 --- Builds the referral payout and its matching F4 and notification text. Shared.
 ---@param recipient "Inviter"|"Guest" # Participant whose configured amounts apply.
+---@param ply? Player # Intended reader on the server. Defaults to English there and the local language on clients.
 ---@return table<string, integer> credits # Positive profile credits, excluding disabled rewards.
 ---@return string summary # Localized list of the credits for this participant.
-function BW.ReferralReward(recipient)
+function BW.ReferralReward(recipient, ply)
     local cfg, economy, shop = BW.Config.Rewards.Referrals, BW.Config.Economy, BW.Config.Cosmetics
-    local text, credits, parts = BW.Config.Text, {}, {}
+    local text, credits, parts = BW.TextFor(ply), {}, {}
     local money, coins, exp = cfg[recipient .. "Money"], cfg[recipient .. "Coins"], cfg[recipient .. "Exp"]
     if money > 0 then
         credits.Money = money
@@ -91,7 +115,7 @@ function BW.ReferralReward(recipient)
     end
     if coins > 0 and shop.Enabled and shop.Shop.Enabled then
         credits.Coins = coins
-        parts[#parts + 1] = BW.Loader.Modules.cosmetics:FormatCoins(coins)
+        parts[#parts + 1] = BW.Loader.Modules.cosmetics:FormatCoins(coins, ply)
     end
     if exp > 0 then
         credits.Exp = exp

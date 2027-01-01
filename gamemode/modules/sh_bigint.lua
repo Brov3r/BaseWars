@@ -37,6 +37,41 @@ function MODULE.Decimal(value)
     return string.format("%.0f", value)
 end
 
+local parts = {}
+
+--- Formats a nonnegative integer for narrow readouts without converting a long price to a double. Shared.
+---@param value integer|string # Whole display value or canonical nonnegative decimal digits.
+---@param units? table<integer, string> # Units by power of 1000, starting at index zero. Omit for K, M, B and T.
+---@param ply? Player # Intended reader of server messages. Defaults to English on the server and local text on clients.
+---@return string label # Up to four digits verbatim, then three significant digits, using exponents beyond the last suffix.
+function MODULE.Compact(value, units, ply)
+    local digits = MODULE.Decimal(value)
+    local text = BW.TextFor(ply).Numbers
+    if #digits <= 4 then
+        if not units then return digits end
+        parts.amount, parts.suffix = digits, units[0]
+        return string.Interpolate(text.Measurement, parts)
+    end
+
+    -- Rounding the first four digits also handles the carry from 999.5K to 1M.
+    local exponent = #digits - 1
+    local lead = math.floor((tonumber(digits:sub(1, 4)) + 5) / 10)
+    if lead == 1000 then lead, exponent = 100, exponent + 1 end
+    local suffix = (units or text.Suffixes)[math.floor(exponent / 3)]
+    local split = suffix and exponent % 3 + 1 or 1
+    local head = tostring(lead)
+    parts.whole, parts.fraction = head:sub(1, split), head:sub(split + 1):gsub("0+$", "")
+    parts.amount = parts.fraction == "" and parts.whole or string.Interpolate(text.Fraction, parts)
+    if not suffix then
+        parts.exponent = exponent
+        parts.amount = string.Interpolate(text.Exponent, parts)
+        if not units then return parts.amount end
+        suffix = units[0]
+    end
+    parts.suffix = suffix
+    return string.Interpolate(units and text.Measurement or text.Compact, parts)
+end
+
 --- Builds a large integer from numeric groups without first rounding a large literal. Shared.
 ---@param first integer # Leading group of up to nine digits, optionally negative.
 ---@param ... integer # Remaining groups of nine digits each, padded with leading zeros.
@@ -132,6 +167,32 @@ function MODULE.Percent(value, percent)
     end
     local scaled = tostring(carry) .. table.concat(groups)
     return MODULE.Normalize(scaled:sub(1, -5))
+end
+
+--- Applies a percentage and a remaining fraction before rounding once. Shared.
+---@param price number|string # Exact nonnegative purchase price in whole currency units.
+---@param percent number # Rate from 0 to 100 with up to two decimal places.
+---@param health integer # Current hit points, clamped to the original range.
+---@param maximum integer # Full hit points. A nonpositive maximum uses the full rate.
+---@return number|string? amount # Whole units rounded down, or nil for an invalid rate.
+function MODULE.ProratedPercent(price, percent, health, maximum)
+    if health >= maximum or maximum <= 0 then return MODULE.Percent(price, percent) end
+    local points = MODULE.Percent(10000, percent)
+    if not points then return end
+
+    -- Combine the percentage and HP before rounding. Decimal digits keep large prices exact.
+    local numerator, denominator = points * math.max(health, 0), 10000 * maximum
+    local digits, product, carry = MODULE.Decimal(price), {}, 0
+    for i = #digits, 1, -1 do
+        local value = (digits:byte(i) - 48) * numerator + carry
+        product[i], carry = value % 10, math.floor(value / 10)
+    end
+    -- The refund cannot exceed the price, so the leading carry is already below the divisor.
+    for i = 1, #digits do
+        local value = carry * 10 + product[i]
+        product[i], carry = math.floor(value / denominator), value % denominator
+    end
+    return MODULE.Normalize(table.concat(product))
 end
 
 --- Makes grouped numeric literals available in both realms. Returns nothing.

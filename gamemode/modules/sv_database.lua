@@ -11,6 +11,7 @@ local log, tag = BW.Log, "[Database]"
 local config, big, meta, profiles
 local profileTable, keyColumn, statements
 local fields, installed, sessions, waiting, outgoing = {}, {}, {}, {}, {}
+local snapshots, layout, width
 local types = { INTEGER = "INTEGER", REAL = "REAL", TEXT = "TEXT", BOOLEAN = "INTEGER", BigInt = "TEXT" }
 local inTransaction, transactionError
 
@@ -314,19 +315,46 @@ local function resolve(target)
     return sessions[target]
 end
 
-local function send(profile, field, recipient)
+-- Unready clients will receive all current values on their first real command.
+local function recipients()
+    local list = {}
+    for ply, profile in pairs(sessions) do
+        if not profile.bot and not snapshots[ply] and IsValid(ply) then list[#list + 1] = ply end
+    end
+    return list
+end
+
+local function sendBatch(batch)
+    if not batch.bytes then return end
+    net.WriteUInt(0, width)
+    net.Send(batch.to)
+    batch.bytes, batch.profile = nil, nil
+end
+
+-- Only one batch may be open at a time. Reserve the closing index before writing a value.
+local function append(batch, profile, field)
     local ply = profile.ply
     if not field.Sync or not IsValid(ply) then return end
-    if field.Sync == "private" then
-        if profile.bot or (recipient and recipient ~= ply) then return end
-        recipient = ply
+    if field.Sync == "private" and (profile.bot or batch.to ~= ply) then return end
+    local raw = encode(field, profile.values[field.key])
+    local size = width / 8 + #raw + 1
+    local header = 2 + width / 8
+    if batch.bytes and batch.bytes + size + (batch.profile == profile and 0 or header) > 65500 then
+        sendBatch(batch)
     end
-
-    net.Start(config.Sync.Message)
-    net.WriteUInt(ply:UserID(), 16)
-    net.WriteString(field.key)
-    net.WriteString(encode(field, profile.values[field.key]))
-    if recipient then net.Send(recipient) else net.Broadcast() end
+    if not batch.bytes then
+        net.Start(config.Sync.Message)
+        net.WriteUInt(layout, 32)
+        batch.bytes = 4
+    end
+    if batch.profile ~= profile then
+        if batch.profile then net.WriteUInt(0, width) end
+        net.WriteUInt(ply:UserID(), 16)
+        batch.bytes, batch.profile = batch.bytes + header, profile
+    end
+    net.WriteUInt(field.index, width)
+    net.WriteString(raw)
+    batch.bytes = batch.bytes + size
 end
 
 local function publish(profile, field, value)
@@ -351,8 +379,29 @@ end
 
 -- Publish only the latest value when several updates occur in one tick.
 local function syncChanges()
+    if not next(outgoing) then return end
+    local public
     for profile, updates in pairs(outgoing) do
-        for field in pairs(updates) do send(profile, field) end
+        for field in pairs(updates) do
+            if field.Sync == "public" then
+                public = public or { to = recipients() }
+                if #public.to > 0 then append(public, profile, field) end
+            end
+        end
+    end
+    if public then sendBatch(public) end
+    for profile, updates in pairs(outgoing) do
+        local ply = profile.ply
+        if not profile.bot and IsValid(ply) and not snapshots[ply] then
+            local private
+            for field in pairs(updates) do
+                if field.Sync == "private" then
+                    private = private or { to = ply }
+                    append(private, profile, field)
+                end
+            end
+            if private then sendBatch(private) end
+        end
         outgoing[profile] = nil
     end
 end
@@ -763,8 +812,6 @@ local function install(field, method)
     meta[name] = installed[name]
 end
 
-local snapshots = {}
-
 -- Only a live session can initialize a migrated timestamp or advance the last visit.
 local function recordVisit(profile, now, joining)
     for key, field in pairs(fields) do
@@ -801,22 +848,29 @@ local function attach(ply)
     recordVisit(profile, now, true)
     if not profile.blocked then MODULE:Save(id) end
     if not bot then snapshots[ply] = true end
+    local batch = { to = recipients() }
+    if #batch.to == 0 then return end
     for _, field in pairs(fields) do
-        if field.Sync == "public" then send(profile, field) end
+        if field.Sync == "public" then append(batch, profile, field) end
     end
+    sendBatch(batch)
 end
 
 -- Wait until a new client has started sending commands before sending private data.
 local function initialSync(_, ply, cmd)
-    if not snapshots[ply] or cmd:IsForced() then return end
+    if not snapshots[ply] or cmd:IsForced() or not IsValid(ply) then return end
     snapshots[ply] = nil
-    for _, field in pairs(fields) do
-        if field.Sync == "private" then
-            send(sessions[ply], field, ply)
-        elseif field.Sync == "public" then
-            for _, profile in pairs(sessions) do send(profile, field, ply) end
+    local batch = { to = ply }
+    for owner, profile in pairs(sessions) do
+        for _, field in pairs(fields) do
+            if field.Sync == "public" or owner == ply and field.Sync == "private" then
+                append(batch, profile, field)
+                local updates = outgoing[profile]
+                if updates and field.Sync == "private" then updates[field] = nil end
+            end
         end
     end
+    sendBatch(batch)
 end
 
 local function detach(_, ply)
@@ -849,6 +903,9 @@ function MODULE:Init()
     assert(config.Sync.MaxValueBytes >= 17 and config.Sync.MaxValueBytes <= 65000, "Invalid synced value limit")
     prepareSchema()
     defineFields()
+    local keys
+    keys, layout, width = BW.ProfileSyncLayout()
+    for i, key in ipairs(keys) do fields[key].index = i end
     assert(self:Transaction(migrate))
     util.AddNetworkString(config.Sync.Message)
 
