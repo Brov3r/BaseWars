@@ -10,7 +10,7 @@ local MODULE = MODULE
 
 MODULE.Name = "Pickups"
 MODULE.Author = "Brov3r"
-MODULE.Dependencies = { "database", "bigint", "loadout", "ownership" }
+MODULE.Dependencies = { "database", "bigint", "loadout" }
 
 local tag = "[Pickups]"
 local mins, maxs = Vector(-16, -16, -10), Vector(16, 16, 10)
@@ -20,7 +20,7 @@ local mins, maxs = Vector(-16, -16, -10), Vector(16, 16, 10)
 ---@return Vector? position # Safe position, or nil after notifying the player why the drop was refused.
 function MODULE:GetDropPosition(ply)
     if not IsValid(ply) or not ply:IsPlayer() then return end
-    local text = BW.Config.Text.Commands
+    local text = BW.TextFor(ply).Commands
     if not ply:Alive() or ply:InVehicle() or ply:GetObserverMode() ~= OBS_MODE_NONE then
         ply:Notify(BW.NotifyType.Error, text.CannotDrop)
         return
@@ -41,25 +41,96 @@ end
 --- Requires usable physics before transferring any resources. Server only.
 ---@param class string # Pickup entity registered by the gamemode.
 ---@param position Vector # World position chosen on the server.
----@param ply Player # Player dropping this pickup. Collection remains open to other players.
 ---@return Entity? pickup # Spawned pickup, or nil if creation or physics initialization failed.
-local function spawnPickup(class, position, ply)
+local function spawnPickup(class, position)
     local pickup = ents.Create(class)
     if IsValid(pickup) then
         pickup:SetPos(position)
         pickup:Spawn()
         if IsValid(pickup) and not pickup:IsMarkedForDeletion() then
-            if IsValid(pickup:GetPhysicsObject()) then
-                local ownership = BW.Loader.Modules.ownership
-                --- The loader resolves ownership before enabling drops.
-                ---@cast ownership BWOwnership
-                ownership:SetObjectOwner(pickup, ply)
-                return pickup
-            end
+            -- Public drops never acquire ownership. BWDropper only identifies the original victim.
+            if IsValid(pickup:GetPhysicsObject()) then return pickup end
             pickup:Remove()
         end
     end
     BW.Log.warn(tag, "Could not spawn", class, "at", position)
+end
+
+---@class BWStoredCase # Server snapshot of a deposited weapon case.
+---@field class string # Registered weapon class from the original case.
+---@field ammo integer # Reserve rounds originally packed with the weapon.
+---@field price? number|string # Original paid cost when the case came from a factory or shop.
+---@field dropper? string # Original account for loot credit, absent for untracked cases.
+
+--- Restores previously funded loot without debiting another wallet or inventory. Server only.
+---@param position Vector # Safe drop origin chosen by the storage entity.
+---@param contents BWStoredCase|number|string # Case snapshot or exact positive cash amount.
+---@return BWMoneyPickup|BWWeaponCase|nil pickup # Locked pickup for the caller to release after commit, or nil on failure.
+function MODULE:PrepareDrop(position, contents)
+    local case = type(contents) == "table"
+    local drop = spawnPickup(case and "spawned_weapon" or "spawned_money", position)
+    if not drop then return end
+    --- Only the two physical pickup classes are created here.
+    ---@cast drop BWMoneyPickup|BWWeaponCase
+    drop.collecting = true
+    -- Prevent the output from feeding straight back into this or a neighboring container.
+    drop.BWStorageExit = CurTime() + 1
+    if case then
+        --- Table snapshots select spawned_weapon.
+        ---@cast drop BWWeaponCase
+        drop:SetWeaponClass(contents.class)
+        drop.BWCasePrice = contents.price
+        drop:SetAmmoCount(contents.ammo)
+        drop.BWDropper = contents.dropper
+    else
+        --- Exact amounts select spawned_money.
+        ---@cast drop BWMoneyPickup
+        --- Case tables are handled by the preceding branch.
+        ---@cast contents string|number
+        local ok, err = drop:SetAmount(contents)
+        if not ok then
+            drop:Remove()
+            BW.Log.warn(tag, "Stored cash rejected", err)
+            return
+        end
+    end
+    return drop
+end
+
+--- Unlocks a batch of cases together or discards all provisional drops. Server only. Returns nothing.
+---@param drops BWWeaponCase[] # Locked pickups prepared from the same bin.
+---@param cancel? boolean # True to cancel a failed sale, otherwise release the loot.
+function MODULE:FinishCases(drops, cancel)
+    for i, drop in ipairs(drops) do
+        if IsValid(drop) and not drop:IsMarkedForDeletion() then
+            if cancel then
+                drop:Remove()
+            else
+                drop.collecting = nil
+                local angle = i * 2.39996323
+                drop:GetPhysicsObject():SetVelocity(Vector(math.cos(angle) * 90, math.sin(angle) * 90, 75))
+            end
+        end
+    end
+end
+
+--- Reserves physical cases before the shop commits a sale. Server only.
+---@param origin Vector # World center recorded before the bin disappears.
+---@param cases BWStoredCase[] # Server snapshots to restore with their original ammunition.
+---@param destroyed? boolean # On destruction release every possible case even at the engine's entity limit.
+---@return BWWeaponCase[]? drops # Locked pickups, or nil if a sale could not restore every case.
+function MODULE:PrepareCases(origin, cases, destroyed)
+    local drops = {}
+    for _, contents in ipairs(cases) do
+        local drop = self:PrepareDrop(origin, contents)
+        if drop then
+            drops[#drops + 1] = drop
+        elseif not destroyed then
+            self:FinishCases(drops, true)
+            return
+        end
+    end
+    return drops
 end
 
 --- Packs a non-loadout weapon without changing the owner's inventory or reserve. Server only.
@@ -75,11 +146,13 @@ function MODULE:CreateWeapon(ply, weapon, position)
     ---@cast loadout BWLoadout
     if loadout:IsSpawnWeapon(ply, class) then return end
 
-    local case = spawnPickup("spawned_weapon", position, ply)
+    local case = spawnPickup("spawned_weapon", position)
     if not case then return end
     --- The spawned_weapon data table stores one class and its share of reserve ammo.
     ---@cast case BWWeaponCase
     case:SetWeaponClass(class)
+    case.BWCasePrice = weapon.BWCasePrice
+    if not ply:IsBot() then case.BWDropper = ply:SteamID64() end
     return case
 end
 
@@ -91,7 +164,7 @@ end
 ---@return BWMoneyPickup? pickup # Funded pickup, or nil on creation or debit failure.
 function MODULE:CreateMoney(ply, position, amount, reason)
     if not IsValid(ply) or amount == 0 then return end
-    local money = spawnPickup("spawned_money", position, ply)
+    local money = spawnPickup("spawned_money", position)
     if not money then return end
     --- Only the cash pickup exposes SetAmount and the collection lock.
     ---@cast money BWMoneyPickup
@@ -102,6 +175,14 @@ function MODULE:CreateMoney(ply, position, amount, reason)
         money:Remove()
         BW.Log.warn(tag, "Cash drop rejected for", ply, err)
         return
+    end
+    if reason == "Death drop" and not ply:IsBot() then
+        money.BWDropper = ply:SteamID64()
+        if money.BWDropper then money.BWXPAmounts = { [money.BWDropper] = amount } end
+    elseif reason == "Money drop" then
+        -- Keep attribution separate from loot credit, even after the donor disconnects.
+        money.BWDonor = ply:IsBot() and ("bot:" .. ply:UserID()) or ply:SteamID64()
+        money.BWDonorName = ply:Nick():gsub("%c", " ")
     end
     money.collecting = nil
     return money

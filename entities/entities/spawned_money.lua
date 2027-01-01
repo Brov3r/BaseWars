@@ -6,6 +6,12 @@ end
 ---@field GetAmountDigits fun(self: BWMoneyPickup): string # Reads the networked digits, initially empty.
 ---@field SetAmountDigits fun(self: BWMoneyPickup, digits: string) # Writes validated decimal digits to the network field.
 ---@field collecting? boolean # Blocks nested uses while the credit is pending or removal is queued.
+---@field BWStorageExit? number # Server time in seconds until a bank withdrawal is free to interact again.
+---@field BWPrinterOwner? string # Owner key at print time. Absent for withdrawals, player drops and recycled cash.
+---@field BWDropper? string # SteamID64 of the original human victim, absent for untracked cash.
+---@field BWDeathDrops? table<string, integer> # Death drops per SteamID64 in the entire merged stack.
+---@field BWPrintXP? integer # Sum of XP from individual printer cycles before this stack was combined.
+---@field BWXPAmounts? table<string, number|string> # Server-only cash totals by victim SteamID64 or printer, excluding withdrawals and voluntary drops.
 local ENT = ENT
 
 ENT.Type = "anim"
@@ -14,6 +20,7 @@ ENT.PrintName = BW.Config.Text.Entities.Money
 ENT.Author = "Brov3r"
 ENT.Spawnable = false
 ENT.PhysgunDisabled = true
+ENT.IsBWWorldPickup = true
 ENT.DisableDuplicator = true
 ENT.DoNotDuplicate = true
 
@@ -63,9 +70,28 @@ function ENT:Initialize()
     self:SetUseType(SIMPLE_USE)
     self:SetCollisionGroup(COLLISION_GROUP_WEAPON)
     self:PhysWake()
+
+    local merge = BW.Loader.Modules.cashmerge
+    --- A server reload can temporarily leave the pickup without a tracker.
+    ---@cast merge BWCashMerge, +nil
+    if merge then merge:Track(self) end
 end
 
 if CLIENT then
+    local money = Material("icon16/money.png", "smooth")
+
+    --- Shows the contents of this stack once the amount has arrived. Client only.
+    ---@param row BWInfoRow # Display cache for the stack under the crosshair.
+    ---@param info BWEntityInfo # Renderer sharing the bank's currency formatting.
+    ---@return string? label # Money label, nil for an uninitialized pickup.
+    ---@return IMaterial? icon # Money icon when a value is available, otherwise nil.
+    function ENT:GetBWInfo(row, info)
+        local digits = self.GetAmountDigits and self:GetAmountDigits() or tostring(self:GetDTInt(0))
+        if digits == "" or digits == "0" then return end
+        info:CashValue(row, digits)
+        return BW.Config.Text.Entities.Money, money
+    end
+
     --- Uses the entity tint without changing global render state. Client only. Returns nothing.
     function ENT:Draw()
         self:DrawModel()
@@ -93,6 +119,13 @@ function ENT:SetAmount(amount)
     if #digits > maxDigits then return false, "Money amount exceeds the network field limit" end
     self:SetAmountDigits(digits)
     return true
+end
+
+--- Counts original death drops so merging cannot change loot credit. Server only.
+---@return table<string, integer>? drops # Counts by victim SteamID64, or nil for cash without death drops.
+function ENT:GetDeathDrops()
+    if self.BWDeathDrops then return self.BWDeathDrops end
+    if self.BWDropper then return { [self.BWDropper] = 1 } end
 end
 
 ---@class BWMoneyCollector : Player # Player with the server profile and notification methods.
@@ -123,14 +156,30 @@ function ENT:Use(activator)
     end
 
     -- A UI failure must never leave a credited stack available for another pickup.
+    local drops = self:GetDeathDrops()
+    local sources, printed = self.BWXPAmounts, self.BWPrintXP
     self:Remove()
+    local xp = BW.Loader.Modules.actionxp
+    if xp and sources then
+        local payday = BW.Loader.Modules.payday
+        if payday then payday:Activity(activator) end
+        xp:Pickup(activator, sources, printed)
+    end
+    local achievements = BW.Loader.Modules.achievements
+    if achievements and drops then
+        local collector, count = activator:SteamID64(), 0
+        for victim, total in pairs(drops) do
+            if victim ~= collector then count = count + total end
+        end
+        if count > 0 then achievements:Record(activator, "cashloot", count) end
+    end
     if not BW.NotifyType or not activator.Notify then return end
 
     local economy = BW.Config.Economy
     local digits = big.Decimal(amount)
     local first = (#digits - 1) % 3 + 1
     local groups = digits:sub(first + 1):gsub("(%d%d%d)", economy.Separator .. "%1")
-    local message = string.Interpolate(BW.Config.Text.Entities.MoneyPickup, {
+    local message = string.Interpolate(BW.TextFor(activator).Entities.MoneyPickup, {
         currency = economy.Currency, amount = digits:sub(1, first) .. groups
     })
     activator:Notify(BW.NotifyType.Success, message)
