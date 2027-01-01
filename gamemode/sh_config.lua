@@ -1269,6 +1269,8 @@ BW.Config = {
                 sell = "Sell the equipment you are aiming at",
                 drop = "Drop your active weapon",
                 dropmoney = "<amount>   Drop cash",
+                givecoins = "<player> <amount>   Send coins permanently",
+                giftitem = "<player> <cosmetic ID> [buy]   Give your item or add buy to purchase a new copy",
                 faction = "<action>   Manage your faction",
                 factionhalo = "Toggle ally outlines",
                 playermodel = "<Workshop ID or URL> [number or list]   Choose a player model, or use reset",
@@ -1533,6 +1535,10 @@ BW.Config = {
             thirdperson = { Cooldown = 0.15, MaxArgs = 0 },
             --- Drop only the currently held weapon. Never accept a class from the client.
             drop = { Cooldown = 1, MaxArgs = 0 },
+            --- Require one explicit recipient and a positive whole amount for each coin transfer.
+            givecoins = { Cooldown = 2, MinArgs = 2, MaxArgs = 2 },
+            --- Transfer one unequipped item, or purchase a new copy only with the explicit buy argument.
+            giftitem = { Cooldown = 2, MinArgs = 2, MaxArgs = 3 },
             --- Limit world pickups and immediate balance writes. Economy.MaxDropAmount caps each stack.
             dropmoney = { Cooldown = 2, MinArgs = 1, MaxArgs = 1, Argument = "number" }
         }
