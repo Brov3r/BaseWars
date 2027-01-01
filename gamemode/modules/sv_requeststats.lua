@@ -116,14 +116,14 @@ local function evaluate(history, now)
 end
 
 local function notice(ply, event)
-    local t = BW.Config.Text.AntiLag.Traffic
-    local message = string.Interpolate(t.Alert, {
-        player = ply:Nick(), kind = t.Types[event.kind], level = BW.Config.Text.AntiLag.Levels[event.level],
-        value = event.peak, unit = t.Units[event.kind]
-    })
     for _, viewer in player.Iterator() do
         if IsValid(viewer) and not viewer:IsBot() and BW.HasAccess(viewer, "cmd.performance", false)
             and not BW.IsHidden(ply, viewer) then
+            local t = BW.TextFor(viewer).AntiLag.Traffic
+            local message = string.Interpolate(t.Alert, {
+                player = ply:Nick(), kind = t.Types[event.kind], level = BW.TextFor(viewer).AntiLag.Levels[event.level],
+                value = event.peak, unit = t.Units[event.kind]
+            })
             viewer:Notify(BW.NotifyType.Warning, message)
         end
     end

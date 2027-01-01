@@ -1,9 +1,12 @@
+---@class BWAdminLogs : BWModule # Server audit records and log categories.
 local MODULE = MODULE
 MODULE.Name = "Administration Audit"
 MODULE.Author = "Brov3r"
 MODULE.Dependencies = { "admin" }
 
 local db, admin, settings, t, pending, hits
+local counts = {}
+local dropped = 0
 local pageSize = 25
 local insert = "INSERT INTO bw_admin_log(created,category,actor,target,detail) VALUES(?,?,?,?,?)"
 local order = { newest = "id DESC", oldest = "id ASC", actor = "actor COLLATE NOCASE,id DESC", category = "category,id DESC" }
@@ -24,6 +27,7 @@ local function identity(ent)
 end
 
 local function prune()
+    table.Empty(counts)
     local cutoff = os.time() - math.min(7, settings.RetentionDays) * 86400
     db:Query([[DELETE FROM bw_admin_log WHERE id IN (SELECT id FROM bw_admin_log
         WHERE created < ? ORDER BY created LIMIT 2000)]], { cutoff })
@@ -44,8 +48,14 @@ local function flush()
         end
     end)
     if not ok then
-        BW.Log.error("[Admin Logs]", err)
+        BW.Log.error("[Admin Logs]", err, "queued", #pending, "oldest age (s)", os.time() - pending[1][1],
+            "dropped", dropped)
         return
+    end
+    table.Empty(counts)
+    if dropped > 0 then
+        BW.Log.warn("[Admin Logs]", "Write queue recovered. Dropped records:", dropped)
+        dropped = 0
     end
     pending, hits = {}, {}
 end
@@ -76,7 +86,13 @@ end
 function MODULE:Record(category, actor, target, detail)
     if not pending or not self.Categories[category] then return end
     if #pending == settings.BatchSize then flush() end
-    if #pending >= settings.BatchSize * 2 then return end
+    if #pending >= settings.BatchSize * 2 then
+        dropped = dropped + 1
+        if dropped == 1 then
+            BW.Log.warn("[Admin Logs]", "Write queue full. Dropping new records until storage recovers.")
+        end
+        return
+    end
     local row = { os.time(), category, identity(actor), identity(target), compact(detail or "", 512) }
     pending[#pending + 1] = row
     return row
@@ -86,9 +102,9 @@ end
 ---@param ply Player # Authenticated requesting player.
 ---@return table categories # Allowed category IDs mapped to titles, empty for an unprivileged user.
 function MODULE:Visible(ply)
-    local result = {}
+    local result, labels = {}, BW.TextFor(ply).Admin.Categories
     for id, label in pairs(self.Categories) do
-        if admin:Can(ply, "logs." .. id) then result[id] = label end
+        if admin:Can(ply, "logs." .. id) then result[id] = labels[id] or label end
     end
     return result
 end
@@ -110,9 +126,13 @@ function MODULE:Page(ply, args)
         end
     end
     if #params == 0 then return end
+    -- Permission sets are unordered and can change between pages, even in an open menu.
+    table.sort(params)
+    local scope = table.concat(params, ",")
     -- Both queries must count exactly the same visible categories, time range and search results.
-    local filter = " FROM bw_admin_log WHERE category IN (" .. table.concat(placeholders, ",") .. ") AND created>=?"
-    params[#params + 1] = os.time() - math.min(seconds, settings.RetentionDays * 86400)
+    local filter = " WHERE category IN (" .. table.concat(placeholders, ",") .. ") AND created>=?"
+    local cutoff = os.time() - math.min(seconds, settings.RetentionDays * 86400)
+    params[#params + 1] = cutoff
     -- Match a subject by account, never by an ID another player pasted into chat.
     local bot = search:match("^bot:(%d+)$")
     if bot or #search == 17 and search:match("^%d+$") then
@@ -124,8 +144,23 @@ function MODULE:Page(ply, args)
         filter = filter .. " AND instr(lower(actor || ' ' || target || ' ' || detail),lower(?))>0"
         params[#params + 1] = search
     end
-    local total = db:QueryValue("SELECT COUNT(*)" .. filter, params)
-    if not total then return end
+    -- Keep only the last count per reader. A sliding cutoff is exact until the first
+    -- matching row expires. A wider window, a write or retention requires a recount.
+    local cached = counts[ply]
+    if not cached or cached.scope ~= scope or cached.search ~= search or cutoff < cached.cutoff
+        or (cached.total > 0 and cutoff > cached.oldest) then
+        -- For broad views, visit the time window once instead of looking up rows by
+        -- category across the entire history. Keep the page query free to use its sort index.
+        local broad = #placeholders > 1 and #placeholders * 2 >= table.Count(self.Categories)
+        local index = broad and " INDEXED BY bw_admin_log_time" or ""
+        local result = db:Query("SELECT COUNT(*) AS total, MIN(created) AS oldest FROM bw_admin_log"
+            .. index .. filter, params)
+        if not result or not result[1] then return end
+        cached = result[1]
+        cached.scope, cached.search, cached.cutoff = scope, search, cutoff
+        counts[ply] = cached
+    end
+    local total = cached.total
     if total == 0 then return { rows = {}, page = 0, pages = 0, total = 0, more = false } end
 
     -- Retention may have removed the last page since the previous request.
@@ -133,7 +168,7 @@ function MODULE:Page(ply, args)
     page = math.min(page, pages)
     params[#params + 1] = pageSize
     params[#params + 1] = (page - 1) * pageSize
-    local rows = db:Query("SELECT *" .. filter .. " ORDER BY " .. sort .. " LIMIT ? OFFSET ?", params)
+    local rows = db:Query("SELECT * FROM bw_admin_log" .. filter .. " ORDER BY " .. sort .. " LIMIT ? OFFSET ?", params)
     if not rows then return end
     return { rows = rows, page = page, pages = pages, total = total, more = page < pages }
 end
@@ -180,7 +215,10 @@ function MODULE:Init()
     self:Timer("Retention", 15, 0, prune)
     self:Hook("ShutDown", flush)
     self:Hook("PlayerInitialSpawn", function(mod, ply) mod:Record("connections", ply, nil, t.Events.Join) end)
-    self:Hook("PlayerDisconnected", function(mod, ply) mod:Record("connections", ply, nil, t.Events.Leave) end)
+    self:Hook("PlayerDisconnected", function(mod, ply)
+        counts[ply] = nil
+        mod:Record("connections", ply, nil, t.Events.Leave)
+    end)
     self:Hook("PlayerDeath", function(mod, victim, inflictor, attacker)
         mod:Record("kills", attacker, victim, weapon(attacker, inflictor))
     end)
@@ -208,6 +246,11 @@ end
 --- Flushes the last batch and releases category permissions. Server only. Returns nothing.
 function MODULE:Shutdown()
     flush()
+    if pending and #pending > 0 then
+        BW.Log.warn("[Admin Logs]", "Stopping with unsaved records:", #pending, "already dropped:", dropped)
+    end
+    table.Empty(counts)
+    dropped = 0
     pending, hits = nil, nil
     for _, revoke in pairs(self.Revoke) do revoke() end
 end

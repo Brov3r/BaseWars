@@ -17,20 +17,23 @@ local function visible()
     return admin.Commands.performance ~= nil and admin:Can(LocalPlayer(), "cmd.performance")
 end
 
-local function request()
+local function request(full)
     local now = RealTime()
     if not IsValid(page) or not visible() or now < pending or now < nextRequest then return end
     pending, nextRequest = now + 6, now + cooldown
     page.Deadline = pending
-    -- The regular command path also checks the role, jail state and shared cooldown on the server.
-    admin:Send(nil, "run", { "performance", "" })
+    if not full and latest and latest.sequence then
+        admin:Send(nil, "samples", { latest.sequence })
+    else
+        admin:Send(nil, "run", { "performance", "" })
+    end
 end
 
 local function open(panel, window)
     page = panel
     panel:Activate(window, request)
     if latest then panel:Display(latest) end
-    request()
+    request(true)
     if refreshInterval <= 0 then return end
 
     -- Reopening the section replaces this module's single timer, including after a resize.
@@ -48,15 +51,27 @@ end
 local function receive(bits)
     if not visible() or bits < 9 then return end
     local count = net.ReadUInt(9)
-    if count > 300 or (count == 0 and bits ~= 9) or (count > 0 and bits < 213) then return end
+    if count > 300 or (count == 0 and bits ~= 9) or (count > 0 and bits < 254) then return end
     local data = { samples = {}, ranking = {}, incidents = {}, users = {} }
     if count > 0 then
+        local sequence, kept = net.ReadUInt(32), net.ReadUInt(9)
+        if kept > count then return end
+        local added = count - kept
         local ranked, incidents = net.ReadUInt(4), net.ReadUInt(5)
         local users, events = net.ReadUInt(4), net.ReadUInt(5)
         if ranked > 10 or incidents > 20 or users > 10 or events > 20 then return end
         local channels = #BW.Config.AntiLag.Network.Channels + 2
-        local size = 213 + count * 131 + ranked * 96 + incidents * 99 + users * (114 + channels * 40) + events * 125
+        local corrections = kept > 0 and added > 0 and (9 + kept) or 0
+        local size = 254 + corrections + added * 131 + ranked * 96 + incidents * 99
+            + users * (114 + channels * 40) + events * 125
         if bits ~= size then return end
+        if kept > 0 and (not latest or latest.sequence ~= (sequence - added) % 4294967296
+            or #latest.samples < kept) then
+            -- The next request must rebuild the window after a cache reset or an out-of-order reply.
+            latest, pending = nil, 0
+            return
+        end
+        data.sequence = sequence
         data.target = math.Round(net.ReadFloat(), 1)
         data.gap = net.ReadUInt(32)
         data.players = net.ReadUInt(16)
@@ -66,7 +81,16 @@ local function receive(bits)
         data.ping = net.ReadUInt(16)
         data.loss = net.ReadUInt(10) / 10
         data.time = os.date(BW.Config.Text.AntiLag.Clock)
-        for i = 1, count do
+        if kept > 0 then
+            local offset = #latest.samples - kept
+            local shift = added > 0 and net.ReadUInt(9) or 0
+            for i = 1, kept do
+                local sample = latest.samples[offset + i]
+                sample.age = sample.age + shift + (added > 0 and net.ReadBool() and 1 or 0)
+                data.samples[i] = sample
+            end
+        end
+        for i = kept + 1, count do
             data.samples[i] = {
                 age = net.ReadUInt(9), level = net.ReadUInt(2) + 1,
                 tps = net.ReadUInt(16) / 10, spawn = net.ReadUInt(16) / 10, blocked = net.ReadUInt(16) / 10,
@@ -135,7 +159,7 @@ function MODULE:Init()
     refreshInterval = BW.Config.AntiLag.RefreshInterval
     if refreshInterval > 0 then refreshInterval = math.max(refreshInterval, cooldown + 0.5) end
     menu:Register(section, {
-        Category = "admin", Order = 25, Label = BW.Config.Text.AntiLag.Title,
+        Category = "admin", Order = 25, Label = BW.TextKeys.AntiLag.Title,
         Icon = "icon16/chart_line.png", Panel = "BWPerformance", Open = open, Enabled = visible
     })
     net.Receive(channel, receive)

@@ -73,10 +73,9 @@ local function classify(point, ratio)
         levels[state.level], levels[level], point.tps, target, point.spawn, point.blocked))
     state.level = level
     if level ~= 4 then return end
-    local message = string.Interpolate(BW.Config.Text.AntiLag.Overload, point)
     for _, ply in player.Iterator() do
         if IsValid(ply) and not ply:IsBot() and BW.HasAccess(ply, "cmd.performance", false) then
-            ply:Notify(BW.NotifyType.Warning, message)
+            ply:Notify(BW.NotifyType.Warning, string.Interpolate(BW.TextFor(ply).AntiLag.Overload, point))
         end
     end
 end
@@ -96,6 +95,7 @@ local function tick()
     -- Reuse fixed slots. A stalled server must not invent samples for the missed seconds.
     state.head = state.head % capacity + 1
     state.count = math.min(capacity, state.count + 1)
+    state.sequence = (state.sequence + 1) % 4294967296
     local point = state.history[state.head]
     point.start = started
     point.time, point.gap, point.active = now, math.Round(gap * 1000), activity.Active
@@ -142,7 +142,7 @@ local function checkRate(ply, kind)
     activity:Record(ply, true)
     if now >= playerState.nextNotice then
         playerState.nextNotice = now + limits.NoticeInterval
-        local text = BW.Config.Text.AntiLag
+        local text = BW.TextFor(ply).AntiLag
         ply:Notify(BW.NotifyType.Warning, string.Interpolate(text.Limited, { action = text.Actions[kind], limit = limit }))
     end
     return false
@@ -156,7 +156,7 @@ local creationTools = { button = true, lamp = true, light = true, camera = true,
 local function limitTool(_, ply, _, mode, tool, button)
     -- Reload removes links and button 4 is a menu probe. Neither creates anything.
     if button ~= 1 and button ~= 2 then return end
-    if creationTools[mode] then return checkRate(ply, "Tools") end
+    if creationTools[mode] or BW.Config.SpawnMenu.BuildTools[mode] ~= nil then return checkRate(ply, "Tools") end
     if mode ~= "weld" and mode ~= "axis" and mode ~= "nocollide" then return end
     if mode == "nocollide" and button == 2 then return checkRate(ply, "Tools") end
     -- Easy Weld uses the second click for alignment and commits only on the third click.
@@ -212,7 +212,7 @@ local function snapshot(ply, point, textOnly)
     end
     table.sort(ranking, busier)
     return {
-        level = BW.Config.Text.AntiLag.Levels[point.level], target = math.Round(target, 1),
+        level = BW.TextFor(ply).AntiLag.Levels[point.level], target = math.Round(target, 1),
         tps = point.tps, gap = point.gap, spawn = point.spawn, blocked = point.blocked,
         ranking = ranking, players = players, entities = ents.GetCount(), active = activity.Active,
         memory = math.Round(collectgarbage("count") / 1024),
@@ -223,9 +223,10 @@ end
 --- Sends one private snapshot or returns a console summary. Server only.
 ---@param ply Player|table # Administrator authorized by the command router, or its server console identity.
 ---@param textOnly boolean # Use chat or the console for callers without an F4 menu.
+---@param cursor? integer # Last sample sequence received by this client. Omit for a full history.
 ---@return string result # Empty after sending, otherwise a localized status or console report.
-function MODULE:Report(ply, textOnly)
-    local text = BW.Config.Text.AntiLag
+function MODULE:Report(ply, textOnly, cursor)
+    local text = BW.TextFor(ply).AntiLag
     if not BW.Config.AntiLag.Enabled then return text.Unavailable end
     local point = state.history[state.head]
     if not point or SysTime() - point.time > capacity then
@@ -246,10 +247,14 @@ function MODULE:Report(ply, textOnly)
     while point.time - state.history[first].time > capacity do
         first, count = first % capacity + 1, count - 1
     end
+    local missing = cursor and (state.sequence - cursor) % 4294967296 or count
+    local kept = math.max(0, count - missing)
     local ranked = math.min(playerLimit, #data.ranking)
     local users, events = traffic:Report(ply)
     net.Start(BW.Config.AntiLag.Message)
     net.WriteUInt(count, 9)
+    net.WriteUInt(state.sequence, 32)
+    net.WriteUInt(kept, 9)
     net.WriteUInt(ranked, 4)
     net.WriteUInt(state.incidentCount, 5)
     net.WriteUInt(#users, 4)
@@ -262,7 +267,18 @@ function MODULE:Report(ply, textOnly)
     net.WriteUInt(data.memory, 32)
     net.WriteUInt(math.min(data.ping, 65535), 16)
     net.WriteUInt(math.Round(data.loss * 10), 10)
-    for i = 0, count - 1 do
+    if kept > 0 and kept < count then
+        -- Rounded ages advance by either floor(elapsed) or one second more. A correction
+        -- bit per retained point preserves exact graph positions across uneven tick intervals.
+        local anchor = state.history[(first + kept - 2) % capacity + 1].time
+        local shift = math.floor(point.time - anchor)
+        net.WriteUInt(shift, 9)
+        for i = 0, kept - 1 do
+            local stamp = state.history[(first + i - 1) % capacity + 1].time
+            net.WriteBool(math.Round(point.time - stamp) > math.Round(anchor - stamp) + shift)
+        end
+    end
+    for i = kept, count - 1 do
         local sample = state.history[(first + i - 1) % capacity + 1]
         net.WriteUInt(math.Round(point.time - sample.time), 9)
         net.WriteUInt(sample.level - 1, 2)
@@ -334,6 +350,7 @@ function MODULE:Init()
         state.history, state.head, state.count, state.level = {}, 0, 0, 1
         for i = 1, capacity do state.history[i] = {} end
     end
+    state.sequence = state.sequence or state.count
     if not state.incidents then
         state.incidents, state.incidentCount = {}, 0
         for i = 1, incidentLimit do state.incidents[i] = {} end
