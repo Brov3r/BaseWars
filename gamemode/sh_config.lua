@@ -364,7 +364,18 @@ BW.Config = {
             Owner = "Owner: {name}",
             World = "World",
             Offline = "{name} (Offline)",
-            Health = "{health}/{maxHealth}"
+            Health = "{health}/{maxHealth}",
+
+            --- Show rated power under HP and include charge only for devices with storage.
+            Electric = {
+                Idle = "Idle",
+                Generator = "Output",
+                Powered = "Online",
+                Battery = "Battery",
+                Waiting = "No power",
+                Status = "{state} · {watts} W",
+                WithCharge = "{state} · {watts} W · {percent}%"
+            }
         },
 
         --- Titles and two-line model tooltips for the BaseWars creation tabs in the Q menu.
@@ -420,6 +431,7 @@ BW.Config = {
 
             --- Short product names for cards and purchase confirmations.
             Items = {
+                tester = "Tester",
                 box = "Box", case = "Case", crate = "Crate", trunk = "Trunk", cabinet = "Cabinet",
                 keyboard = "Keyboard", radio = "Radio", monitor = "Monitor", receiver = "Receiver", register = "Register",
                 tv = "TV"
@@ -1436,6 +1448,8 @@ BW.Config = {
 
         --- World object names and feedback shown when items are collected.
         Entities = {
+            Base = "BaseWars Entity",
+            Electric = "Electrical Equipment",
             PropPhysics = "Prop Physics",
             Money = "Money",
             MoneyPickup = "You picked up {currency}{amount}.",
@@ -2325,6 +2339,8 @@ BW.Config = {
                 ID = "electronics",
                 --- Include the exact tenfold threshold and an item requiring both level and role.
                 Items = {
+                    --- Temporary load for inspecting battery, mains and empty states without a generator.
+                    { ID = "tester", Class = "bw_power_tester", Model = "models/props_c17/consolebox03a.mdl", Price = 100, Limit = 1 },
                     { ID = "keyboard", Model = "models/props_c17/computer01_keyboard.mdl", Price = 500, Limit = 2 },
                     { ID = "radio", Model = "models/props_lab/citizenradio.mdl", Price = 1250, Role = "moderator" },
                     { ID = "monitor", Model = "models/props_lab/monitor01a.mdl", Price = 100000, Role = "admin" },
