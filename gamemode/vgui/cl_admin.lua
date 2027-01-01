@@ -1,3 +1,16 @@
+---@class BWAdminButton : DButton # Action or choice with a caption fitted to its width.
+---@field Title string # Current truncated action name.
+---@field Style? string # Visual emphasis, absent for a normal action.
+---@field Rename fun(title: string) # Recalculates the caption and tooltip for this action.
+
+---@class BWAdminPage : EditablePanel # Private administrative view waiting for a single authorized reply.
+---@field Outcome? DTextEntry # Resolution editor while a report is open.
+---@field ReportField? DTextEntry # Search input on the reports page.
+---@field Popup? DButton # Background used to dismiss the active choice or color popup.
+---@field Error? boolean # Whether to draw the current message as an error.
+---@field Request? integer # Sequence number of the pending request.
+---@field Deadline number # Real time in seconds when the current request expires.
+---@field Message? string # Pending status or last feedback fitted to this view.
 local PANEL = {}
 local ui = BW.MenuUI
 local rect, caption, place = ui.Rect, ui.Caption, ui.Place
@@ -29,6 +42,8 @@ end
 
 local function button(p, parent, x, y, w, title, action, style)
     local b, c, f = ui.Button(parent), p.C, p.Fonts.ButtonSmall
+    --- The action builder adds a caption and a rename callback to this button.
+    ---@cast b BWAdminButton
     place(b, p.Scale, x, y, w, 34)
     local tint = ui.Transition()
     local function rename(value)
@@ -36,6 +51,7 @@ local function button(p, parent, x, y, w, title, action, style)
         b:SetTooltip(b.Title ~= value and value or nil)
     end
     rename(title)
+    ---@param btn BWAdminButton # Action with a fitted title and visual style.
     b.Paint = function(btn, width, height)
         local hot = btn:IsHovered()
         local bg, ink = hot and c.Border or c.Control, BW.Config.Palette.White
@@ -149,6 +165,7 @@ local function choose(p, parent, x, y, w, title, choices, onSelect)
         b:SetTooltip(value)
     end
     b.Rename(title)
+    ---@param btn BWAdminButton # Action with a fitted title and visual style.
     b.Paint = function(btn, width, height)
         local active, hot = p.OpenChoice == btn, btn:IsHovered()
         rect((active or hot) and c.Accent or c.Border, 0, 0, width, height)
@@ -265,7 +282,7 @@ local function roster(p, parent, y, w, height, spec, inputs)
         everyone = false
         selected, destination, mode = {}, nil, 1
         if offline then inputs[1]:SetText("") end
-        if dest then
+        if dest and sourceButton and destButton then
             sourceButton.Rename(t.Target)
             destButton.Rename(t.Destination)
         end
@@ -285,7 +302,7 @@ local function roster(p, parent, y, w, height, spec, inputs)
             if id == destination then destination = nil end
             if dest then mode = 2 end
         end
-        if dest then
+        if dest and sourceButton and destButton then
             sourceButton.Rename(t.Target .. " " .. getValue(1))
             destButton.Rename(t.Destination .. " " .. getValue(2))
         end
@@ -322,13 +339,13 @@ local function roster(p, parent, y, w, height, spec, inputs)
     local function populate()
         canvas:Clear()
         list:GetVBar():SetScroll(0)
-        local filter, rows = search:GetText():lower(), {}
+        local filter, rows = BW.FoldSearch(search:GetText()), {}
         for _, ply in player.Iterator() do
             local id = "#" .. ply:UserID()
             if target == "steam" then id = ply:IsBot() and "" or ply:SteamID64() or "" end
             local name, role, steam, steam64 = ply:Nick(), BW.RoleID(ply), ply:SteamID(), ply:SteamID64() or ""
             local key = name .. " " .. role .. " " .. steam .. " " .. steam64 .. " " .. id
-            if not BW.IsHidden(ply) and id and id ~= "" and key:lower():find(filter, 1, true) then
+            if not BW.IsHidden(ply) and id and id ~= "" and BW.FoldSearch(key):find(filter, 1, true) then
                 rows[#rows + 1] = { id = id, ply = ply, name = name, role = role, steam = steam,
                     steam64 = steam64, info = columnValue(p, ply, spec.column) }
             end
@@ -496,16 +513,17 @@ local function commands(p)
     local function populate()
         canvas:Clear()
         list:GetVBar():SetScroll(0)
-        local query, y, first, selected = search:GetText():lower(), 0, nil, nil
+        local query, y, first, selected = BW.FoldSearch(search:GetText()), 0, nil, nil
         local function select(btn, name)
             if selected then selected.Style = "quiet" end
             selected, btn.Style = btn, "selected"
             commandForm(p, form, w - width - 14, h, name)
         end
         for name, spec in SortedPairs(p.Admin.Commands) do
-            if (name .. " " .. spec.label):lower():find(query, 1, true) then
+            if BW.FoldSearch(name .. " " .. spec.label):find(query, 1, true) then
                 local b = button(p, canvas, 0, y, width - 10, BW.Config.Commands.ChatPrefix .. name,
                     function(btn) select(btn, name) end, "quiet")
+                ---@param btn BWAdminButton # Command row using the action builder.
                 b.Paint = function(btn, wide, tall)
                     local c, active = p.C, selected == btn
                     rect(active and c.Selected or btn:IsHovered() and c.Hover or c.Toolbar, 0, 0, wide, tall)
@@ -544,7 +562,8 @@ local function tree(p, body, w, selected, select)
             table.insert(children[parent], id)
         end
     end
-    local y, render, redraw = 0
+    local y = 0
+    local render, redraw
     render = function(id, depth)
         local nested, active = children[id], id == selected
         local x = math.min(depth * 13, w * 0.35)
@@ -601,7 +620,8 @@ local function colorField(p, view, x, w, values)
         if color == "" then color = role and role.PrefixColor or palette.White end
         if type(color) == "table" then shade = color
         elseif color:match("^#%x%x%x%x%x%x$") then
-            shade = Color(tonumber(color:sub(2, 3), 16), tonumber(color:sub(4, 5), 16), tonumber(color:sub(6), 16))
+            shade = Color(tonumber(color:sub(2, 3), 16) or 255, tonumber(color:sub(4, 5), 16) or 255,
+                tonumber(color:sub(6), 16) or 255)
         else shade = palette[color] or c[color] or palette.White end
         title = values.color ~= "" and values.color or t.Default
     end
@@ -690,7 +710,7 @@ local function roleProfile(p, parent, w, h, data, values)
         else
             local box = field(p, view, x, 6, w - x - 8, t.Default, values[key], 384)
             box.OnValueChange = function(_, value) values[key] = string.Trim(value) end
-            if key == "immunity" and data.id == "user" then box:SetEditable(false) end
+            if key == "Exp" or key == "immunity" and data.id == "user" then box:SetEditable(false) end
         end
         y = y + 49
     end
@@ -737,7 +757,7 @@ local function permissionEditor(p, parent, w, h, data)
     local function populate()
         canvas:Clear()
         list:GetVBar():SetScroll(0)
-        local query, y = search:GetText():lower(), 0
+        local query, y = BW.FoldSearch(search:GetText()), 0
         label(p, canvas, 0, y, w, t.AccessHelp)
         y = y + 36
         for _, group in ipairs({ "core", "cmd", "logs" }) do
@@ -745,7 +765,7 @@ local function permissionEditor(p, parent, w, h, data)
             for key, info in SortedPairs(data.permissions) do
                 local prefix = key:match("^([^.]+)%.")
                 if prefix ~= "cmd" and prefix ~= "logs" then prefix = "core" end
-                if prefix == group and (key .. " " .. info.label):lower():find(query, 1, true) then
+                if prefix == group and BW.FoldSearch(key .. " " .. info.label):find(query, 1, true) then
                     if first then
                         heading(p, canvas, 0, y, w, group == "cmd" and t.Commands or group == "logs" and t.Logs or t.System,
                             group == "cmd" and icons.application_osx_terminal or group == "logs" and icons.book_open or icons.key)
@@ -904,7 +924,7 @@ local function settings(p, data)
             heading(p, canvas, 0, y, w, group == "GMod" and t.Native or t.Mode, group == "GMod" and icons.cog or icons.shield)
             y = y + 46
             for key, spec in SortedPairs(data) do
-                if spec.group == group and (spec.label .. key):lower():find(p.Query:lower(), 1, true) then
+                if spec.group == group and BW.FoldSearch(spec.label .. key):find(BW.FoldSearch(p.Query), 1, true) then
                     local view = row(p, canvas, y, w, 52)
                     label(p, view, 12, 0, w - 374, spec.label, BW.Config.Palette.White, p.Fonts.ButtonSmall)
                     label(p, view, 12, 22, w - 374, key .. "   ·   " .. string.Interpolate(t.Range, spec),
@@ -1046,13 +1066,13 @@ local function reports(p, data)
     end
     local function populate()
         list:Clear()
-        local query, y = search:GetText():lower(), 0
+        local query, y = BW.FoldSearch(search:GetText()), 0
         local first, selected
         for _, item in ipairs(data.rows) do
             local pair = string.Interpolate(p.T.Parties, { actor = item.reporter.name, target = item.target.name })
             local line = string.Interpolate(t.Row, { id = item.id, player = item.reporter.name,
                 target = item.target.name, status = item.status, reason = item.reason })
-            if line:lower():find(query, 1, true) then
+            if BW.FoldSearch(line):find(query, 1, true) then
                 first = first or item
                 if item.id == p.ReportID then selected = item end
                 local b = ui.Button(list)
@@ -1151,7 +1171,7 @@ local function logs(p, data)
 end
 
 --- Builds a single role-filtered F4 section. Client only. Returns nothing.
----@param window Panel # Parent menu supplying fonts and layout scale.
+---@param window BWMenu # Parent menu supplying fonts and layout scale.
 ---@param id string # Active section ID.
 ---@param admin table # Private client controller providing permissions and request transport.
 function PANEL:Activate(window, id, admin)

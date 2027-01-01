@@ -1,3 +1,4 @@
+---@class BWAdminSettings : BWModule # Server-owned gameplay settings.
 local MODULE = MODULE
 MODULE.Name = "Server Settings"
 MODULE.Author = "Brov3r"
@@ -41,9 +42,11 @@ end
 ---@return table? values # Current values and limits, nil if unauthorized.
 function MODULE:List(ply)
     if not admin:Can(ply, "server.edit") then return end
-    local result = {}
+    local result, text = {}, BW.TextFor(ply)
     for id, entry in pairs(options) do
-        result[id] = { label = entry.label, group = entry.group, min = entry.min, max = entry.max,
+        local tool = text.BuildTools.Modes[id]
+        local label = tool and string.Interpolate(text.BuildTools.Setting, tool) or text.Admin.Options[id]
+        result[id] = { label = label or entry.label, group = entry.group, min = entry.min, max = entry.max,
             value = entry.applied or entry.get(), custom = entry.applied ~= nil }
     end
     return result
@@ -67,6 +70,8 @@ function MODULE:Change(ply, id, value)
     entry.set(n)
     entry.applied = n
     if reset then entry.applied = nil end
+    -- Hot-reloaded extensions register again without reopening the settings table.
+    stored[id] = entry.applied
     admin:Log("admin", ply, nil, string.Interpolate(BW.Config.Text.Admin.ChangedSetting,
         { option = entry.label, before = before, after = n }))
     local gateway = BW.Loader.Modules.adminnet

@@ -1,3 +1,7 @@
+---@class BWClientAdmin : BWModule # Role visibility, permissions and administration requests on the client.
+---@field Roles table<string, table> # Replicated role definitions by ID.
+---@field Hidden table<integer, boolean> # Hidden players by current user ID.
+---@field Translucent table<integer, boolean> # Players shown as translucent to staff.
 local MODULE = MODULE
 MODULE.Name = "Administration"
 MODULE.Author = "Brov3r"
@@ -24,7 +28,7 @@ function MODULE:Can(ply, permission)
 end
 
 --- Sends a bounded list of strings. Client only. Returns nothing.
----@param panel? Panel # Page awaiting the response, omitted for synchronization and commands.
+---@param panel? BWAdminPage # Page awaiting the response, omitted for synchronization and commands.
 ---@param action string # Registered request type.
 ---@param args? table # Ordered arguments, omitted for an empty request.
 function MODULE:Send(panel, action, args)
@@ -61,7 +65,24 @@ local function visibility(ids)
         page:Activate(page.Window, page.Section, MODULE)
     end
     local props = BW.Loader.Modules.proppermissions
+    --- The client loads the sharing menu for the proppermissions ID.
+    ---@cast props BWPropMenu
     if props then props:RefreshRoster() end
+end
+
+--- Rebuilds cached tooltips from the authorized command schemas. Client only. Returns nothing.
+function MODULE:RefreshLabels()
+    local router = BW.Loader.Modules.commands
+    for _, spec in pairs(self.Commands) do
+        spec.labelKey = spec.labelKey or spec.label
+        spec.hintKey = spec.hintKey or spec.hint
+        spec.label, spec.hint = spec.labelKey, spec.hintKey
+        spec.hint = router:Hint(spec)
+        spec.label = BW.Translate(spec.labelKey)
+    end
+    for id in pairs(self.Logs) do
+        self.Logs[id] = BW.Config.Text.Admin.Categories[id] or self.Logs[id]
+    end
 end
 
 local function sync(data)
@@ -81,6 +102,7 @@ local function sync(data)
     end
     if changed and MODULE.Roles then menu:Invalidate() end
     MODULE.Access, MODULE.Roles, MODULE.Commands, MODULE.Logs = data.access, data.roles, data.commands, data.logs
+    MODULE:RefreshLabels()
     visibility(data.vanished or {})
     local votes = BW.Loader.Modules.adminvote
     if votes then votes:Display(data.ballot) end
@@ -160,7 +182,7 @@ function MODULE:Init()
     self:Hook("InitPostEntity", request)
     if IsValid(LocalPlayer()) then request() end
     if not cfg.Menu then return end
-    local t = c.Text.Admin
+    local t = BW.TextKeys.Admin
     menu:RegisterCategory("admin", {
         Label = t.Title, Icon = "icon16/shield.png", Order = 250,
         Tabs = {

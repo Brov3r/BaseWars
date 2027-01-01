@@ -1,3 +1,4 @@
+---@class BWAdminScreenshotViewer : EditablePanel # Staff-only viewer for a completed screenshot request.
 local PANEL = {}
 local camera = Material("icon16/camera.png", "smooth")
 local plus = Material("icon16/zoom_in.png", "smooth")

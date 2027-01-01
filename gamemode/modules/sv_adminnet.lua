@@ -1,3 +1,4 @@
+---@class BWAdminNet : BWModule # Private administration replies and notifications.
 local MODULE = MODULE
 MODULE.Name = "Administration Network"
 MODULE.Author = "Brov3r"
@@ -5,7 +6,7 @@ MODULE.Dependencies = { "adminlogs", "admincommands", "adminsettings", "requests
 
 local receiver
 
-local admin, commands, logs, settings, channel, cfg, text
+local admin, commands, logs, settings, channel, cfg
 local nextRequest, nextSync, searches, queued, reportsDirty
 local function send(ply, id, action, data)
     local packed = util.Compress(util.TableToJSON(data))
@@ -32,7 +33,8 @@ local function colorTag(key, fallback)
     return string.format("<#%02X%02X%02X>", color.r, color.g, color.b)
 end
 
-local function actionLine(ply, name, target, fields, options)
+local function actionLine(ply, name, target, fields, options, labels)
+    local text = labels.Admin
     local palette, colors = BW.Config.Palette, options.Colors
     local playerColor = colorTag(colors.Player, palette.Teal)
     local actionColor = colorTag(colors.Action, palette.Gray100)
@@ -43,8 +45,9 @@ local function actionLine(ply, name, target, fields, options)
     end
     local template = text.Actions[name] or (target and text.Action or text.GlobalAction)
     local values = {
-        actor = paint(playerColor, options.HideActor and text.Staff or ply:Nick()),
-        target = target and paint(playerColor, options.HideTarget and text.Anonymous or target),
+        actor = paint(playerColor, options.HideActor and text.Staff or ply == admin.Console and text.ConsoleName or ply:Nick()),
+        target = target and paint(playerColor, options.HideTarget and text.Anonymous
+            or target == BW.TextKeys.Admin.OfflineTarget and text.OfflineTarget or target),
         command = BW.Config.Commands.ChatPrefix .. name,
         reason = "", timeLimit = ""
     }
@@ -56,6 +59,10 @@ local function actionLine(ply, name, target, fields, options)
                 values.reason = string.Interpolate(text.ReasonSuffix, { reason = paint(argumentColor, value) })
             end
         else
+            if key == "duration" then
+                if type(value) == "number" then value = string.Interpolate(text.Minutes, { minutes = value })
+                elseif value == BW.TextKeys.Admin.Forever then value = text.Forever end
+            end
             values[key] = paint(argumentColor, value)
             if key == "duration" and value ~= text.Forever then
                 values.timeLimit = string.Interpolate(text.TimeLimit, { duration = values[key] })
@@ -64,7 +71,7 @@ local function actionLine(ply, name, target, fields, options)
     end
     if fields.number and template:find("{money}", 1, true) then
         local economy = BW.Config.Economy
-        values.money = paint(argumentColor, string.Interpolate(BW.Config.Text.HUD.Balance, {
+        values.money = paint(argumentColor, string.Interpolate(labels.HUD.Balance, {
             currency = economy.Currency, amount = string.Comma(fields.number, economy.Separator)
         }))
     end
@@ -83,12 +90,16 @@ function MODULE:Announce(ply, name, target, fields)
     for _, other in ipairs(player.GetHumans()) do
         if not BW.IsHidden(ply, other) and (options.Audience == "all" or options.Audience == "actor" and other == ply
             or options.Audience == "staff" and admin:Can(other, "actions.read")) then
-            recipients[#recipients + 1] = other
+            local labels = BW.TextFor(other)
+            local group = recipients[labels] or {}
+            recipients[labels] = group
+            group[#group + 1] = other
         end
     end
-    if #recipients == 0 then return end
-    local line = actionLine(ply, name, target, fields or {}, options)
-    send(recipients, 0, "notice", { line = line:gsub("%c", " ") })
+    for labels, group in pairs(recipients) do
+        local line = actionLine(ply, name, target, fields or {}, options, labels)
+        send(group, 0, "notice", { line = line:gsub("%c", " ") })
+    end
 end
 
 --- Sends a single predicted setting to clients after an authorized edit. Server only. Returns nothing.
@@ -153,8 +164,10 @@ function MODULE:Sync(ply)
     local roles, access, list = {}, {}, {}
     local own = admin:RoleID(ply)
     for id, role in pairs(admin.Roles) do
+        local prefix = role.Prefix
+        if prefix == BW.Config.Text.Admin.Prefixes[id] then prefix = BW.TextKeys.Admin.Prefixes[id] end
         roles[id] = {
-            Inherits = role.Inherits, Prefix = role.Prefix, PrefixIcon = role.PrefixIcon, PrefixColor = role.PrefixColor,
+            Inherits = role.Inherits, Prefix = prefix, PrefixIcon = role.PrefixIcon, PrefixColor = role.PrefixColor,
             SpawnMenu = id == own and role.SpawnMenu or nil
         }
     end
@@ -181,6 +194,8 @@ function MODULE:QueueSync()
     if queued or not channel or not cfg.Enabled then return end
     queued = true
     self:Timer("Registry", 0, 1, function(mod)
+        --- Timer callbacks receive the module that registered them.
+        ---@cast mod BWAdminNet
         queued = false
         for _, ply in ipairs(player.GetHumans()) do mod:Sync(ply) end
     end)
@@ -213,8 +228,12 @@ local function roleForm(ply, id)
     end
     if role.ExtraWeapons then fields.weapons = #role.ExtraWeapons == 0 and "-" or table.concat(role.ExtraWeapons, " ") end
     local permissions, overrides = {}, {}
+    local text = BW.TextFor(ply).Admin
     for key, entry in pairs(admin.Permissions) do
-        permissions[key] = { label = entry.label, granted = admin:RoleCan(id == "" and "user" or id, key) }
+        local category = text.Categories[key:match("^logs%.(.+)$")]
+        local label = category and string.Interpolate(text.LogPermission, { category = category })
+            or BW.Translate(entry.label, ply)
+        permissions[key] = { label = label, granted = admin:RoleCan(id == "" and "user" or id, key) }
         if role.Permissions then overrides[key] = role.Permissions[key] end
     end
     return { id = id, fields = fields, permissions = permissions, overrides = overrides }
@@ -225,7 +244,7 @@ local function sendLogPage(ply, state)
     state.id, state.args, state.ready = nil, nil, RealTime() + 0.4
     local data = logs:Page(ply, args)
     if data then send(ply, id, "logs", data)
-    else send(ply, id, "error", { message = text.Invalid }) end
+    else send(ply, id, "error", { message = BW.TextFor(ply).Admin.Invalid }) end
 end
 
 -- Keep at most one waiting request per reader. A newer filter supersedes the pending page.
@@ -251,10 +270,13 @@ local function requestLogPage(ply, id, args)
 end
 
 local function dispatch(ply, id, action, args)
+    local text = BW.TextFor(ply).Admin
     -- Participation is independent of permission to launch polls or open the F4 staff menu.
     if action == "ballot" then
         if #args == 2 and #args[1] <= 10 and args[1]:match("^[1-9]%d*$") and args[2]:match("^[1-6]$") then
-            BW.Loader.Modules.adminvotes:Cast(ply, tonumber(args[1]), tonumber(args[2]))
+            local vote, choice = tonumber(args[1]), tonumber(args[2])
+            if not vote or not choice then return "invalid" end
+            BW.Loader.Modules.adminvotes:Cast(ply, vote, choice)
             return
         end
         return "invalid"
@@ -273,7 +295,23 @@ local function dispatch(ply, id, action, args)
         return "denied"
     end
     local data, problem
-    if action == "run" and #args == 2 then
+    if action == "samples" and #args == 1 then
+        local spec, monitor = commands.List.performance, BW.Loader.Modules.antilag
+        if not spec or not monitor or not BW.Config.AntiLag.Enabled or not admin:Can(ply, spec.permission) then
+            return "denied"
+        end
+        if #args[1] > 10 or not args[1]:match("^%d+$") then return "invalid" end
+        local cursor = tonumber(args[1])
+        if cursor > 4294967295 then return "invalid" end
+        -- Use the same command cooldown and permission budget as a full report.
+        local allowed, reason, outcome = BW.Loader.Modules.commands:Claim(ply, "performance")
+        if not allowed then
+            if reason then send(ply, id, "error", { message = reason }) end
+            return outcome or "denied"
+        end
+        monitor:Report(ply, false, cursor)
+        return "refresh"
+    elseif action == "run" and #args == 2 then
         local spec = commands.List[args[1]]
         if spec and admin:Can(ply, spec.permission) and #args[2] <= BW.Config.Commands.MaxBytes then
             ---@type BWCommands # The shared router applies command limits to F4 requests.
@@ -337,7 +375,7 @@ end
 
 --- Registers the private request channel after all built-in features. Server only. Returns nothing.
 function MODULE:Init()
-    cfg, text = BW.Config.Admin, BW.Config.Text.Admin
+    cfg = BW.Config.Admin
     if not cfg.Enabled then return end
     admin, commands = BW.Loader.Modules.admin, BW.Loader.Modules.admincommands
     logs, settings = BW.Loader.Modules.adminlogs, BW.Loader.Modules.adminsettings

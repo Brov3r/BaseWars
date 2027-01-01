@@ -9,7 +9,7 @@ return function(modules)
             end
             table.sort(names)
             for i = 1, #names, 10 do
-                ply:ChatPrint(string.Interpolate(BW.Config.Text.Admin.List, {
+                ply:ChatPrint(string.Interpolate(BW.TextFor(ply).Admin.List, {
                     commands = table.concat(names, ", ", i, math.min(i + 9, #names))
                 }))
             end

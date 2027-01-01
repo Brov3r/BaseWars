@@ -1,8 +1,10 @@
+---@class BWAdminVanish : BWModule # Visibility of hidden staff to each viewer.
 local MODULE = MODULE
 MODULE.Name = "Staff Visibility"
 MODULE.Author = "Brov3r"
 MODULE.Dependencies = { "admin" }
-local active, admin, t = {}
+local active = {}
+local admin
 MODULE.Active = active
 
 local function transmit(ent, viewers, blocked)
@@ -72,7 +74,7 @@ end
 ---@param seconds integer # Positive seconds until visible, zero toggles an indefinite session.
 ---@return string|false message # Private confirmation, or false for an unavailable player.
 function MODULE.Toggle(ply, seconds)
-    if active[ply] and seconds == 0 then reveal(ply) return t.Visible end
+    if active[ply] and seconds == 0 then reveal(ply) return BW.TextFor(ply).Admin.Visible end
     if not ply:Alive() or ply:InVehicle() or BW.IsJailed(ply) then return false end
     if not active[ply] then
         active[ply] = { blocked = {}, children = {} }
@@ -81,13 +83,13 @@ function MODULE.Toggle(ply, seconds)
         publish()
     end
     active[ply].expires = seconds > 0 and RealTime() + seconds or 0
-    return t.Vanished
+    return BW.TextFor(ply).Admin.Vanished
 end
 
 --- Applies per-recipient visibility until expiry, death, confinement or loss of access. Server only. Returns nothing.
 function MODULE:Init()
     if not BW.Config.Admin.Enabled then return end
-    admin, t = BW.Loader.Modules.admin, BW.Config.Text.Admin
+    admin = BW.Loader.Modules.admin
     self:Hook("PlayerInitialSpawn", function(mod, ply)
         if not ply:IsBot() then mod:ForViewer(ply) end
     end)
@@ -106,7 +108,7 @@ function MODULE:Init()
             if not IsValid(ply) or state.expires > 0 and RealTime() >= state.expires
                 or not admin:Can(ply, "cmd.vanish") or BW.IsJailed(ply) then
                 reveal(ply)
-                if IsValid(ply) then ply:ChatPrint(t.Visible) end
+                if IsValid(ply) then ply:ChatPrint(BW.TextFor(ply).Admin.Visible) end
             else
                 attachments(ply, state)
             end

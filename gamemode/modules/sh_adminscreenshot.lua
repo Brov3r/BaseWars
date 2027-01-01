@@ -1,3 +1,4 @@
+---@class BWAdminScreenshot : BWModule # Capture requests and private HUD scheduling.
 local MODULE = MODULE
 MODULE.Name = "Admin Screenshots"
 MODULE.Author = "Brov3r"
@@ -60,7 +61,7 @@ if SERVER then
     -- Accept only baseline JPEG from the game encoder, without arbitrary metadata or extra scans.
     local function dimensions(data)
         if data:sub(1, 2) ~= "\255\216" or data:sub(-2) ~= "\255\217" then return end
-        local pos, width, height = 3
+        local pos, width, height = 3, nil, nil
         for _ = 1, 32 do
             if pos + 3 >= #data then return end
             local prefix, marker, hi, lo = data:byte(pos, pos + 3)
@@ -100,9 +101,9 @@ if SERVER then
                 begin(STOP, job.id)
                 send(peer)
             end
-            if connected(actor) then actor:ChatPrint(problem) end
+            if connected(actor) then actor:ChatPrint(BW.Translate(problem, actor)) end
         end
-        admin:Log("admin", actor, target, problem or text.Delivered)
+        admin:Log("admin", actor, target, BW.Translate(problem or text.Delivered))
     end
 
     --- Requests one game view for a single authorized moderator. Server only.
@@ -110,6 +111,7 @@ if SERVER then
     ---@param target Player # Connected subject selected by the command router.
     ---@return string|false message # Private status line, or false if authorization has changed.
     function MODULE:Request(actor, target)
+        local text = BW.TextFor(actor).Admin.Screenshot
         if not connected(target) then return text.Human end
         if not authorized(actor, target) then return false end
         if pending[actor] or pending[target] then return text.Busy end
@@ -255,6 +257,8 @@ else
                 if not BW.HasAccess(LocalPlayer(), "cmd.screenshot", false) then return end
                 if IsValid(viewer) then viewer:Remove() end
                 viewer = vgui.Create("BWAdminScreenshot")
+                --- The registered viewer owns the screenshot presentation method.
+                ---@cast viewer BWAdminScreenshotViewer
                 viewer:Display(job)
             end
         end
@@ -295,7 +299,8 @@ function MODULE:Init()
     local settings = BW.Config.Admin
     local override = settings.Commands.screenshot
     if not settings.Enabled or override and override.Enabled == false then return end
-    cfg, text = settings.Screenshot, BW.Config.Text.Admin.Screenshot
+    cfg = settings.Screenshot
+    text = SERVER and BW.TextKeys.Admin.Screenshot or BW.Config.Text.Admin.Screenshot
     channel = cfg.Message
     start(self)
     receiver = receive

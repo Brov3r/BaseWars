@@ -1,3 +1,4 @@
+---@class BWAdminPhysgun : BWModule # Staff pickup permissions and player freezes.
 local MODULE = MODULE
 MODULE.Name = "Player Physics Gun"
 MODULE.Author = "Brov3r"
@@ -18,13 +19,14 @@ local function canUse(ply, target, permission)
         and admin:Can(ply, permission) and admin:CanTarget(ply, target)
 end
 
---- Authorizes only unoccupied player targets. Server only.
+--- Allows staff to move walking players and players frozen by this module. Server only.
 ---@param ply Player # Physics gun operator.
 ---@param target Player # Player being picked up.
----@return boolean allowed # False for protected, frozen, distant or already held targets.
+---@return boolean allowed # False for unauthorized pickups, occupied targets or incompatible movement states.
 function MODULE:CanPickUp(ply, target)
-    return canUse(ply, target, "physgun.move") and not holder[target] and not held[ply]
-        and not target:IsFrozen() and target:GetMoveType() == MOVETYPE_WALK
+    if not canUse(ply, target, "physgun.move") or holder[target] or held[ply] then return false end
+    if locked[target] then return target:GetMoveType() == MOVETYPE_NONE end
+    return not target:IsFrozen() and target:GetMoveType() == MOVETYPE_WALK
 end
 
 local function restore(target, movement)
@@ -42,7 +44,8 @@ function MODULE.Unfreeze(target)
     locked[target] = nil
     if IsValid(target) then
         target:Freeze(false)
-        restore(target, lock.movement)
+        -- A timed freeze can expire while the gun still controls movement.
+        if not holder[target] then restore(target, lock.movement) end
     end
     return true
 end
@@ -74,6 +77,8 @@ end
 local function drop(ply, target, lock)
     if not target or held[ply] ~= target then return end
     held[ply], holder[target] = nil, nil
+    -- Right-click must also preserve the original freeze deadline.
+    if locked[target] then return end
     restore(target, MOVETYPE_WALK)
     if lock and cfg.Freeze and canUse(ply, target, "physgun.freeze") and MODULE.Freeze(target) then
         reportLock(ply, target, true)
@@ -98,6 +103,8 @@ function MODULE:Init()
     cfg = nil
     if not BW.Config.Admin.Enabled then return end
     cfg, admin = BW.Config.Admin.Physgun, BW.Loader.Modules.admin
+    --- Server modules resolve the permission authority for this realm.
+    ---@cast admin BWServerAdmin
     self:Hook("PlayerDeath", clear)
     self:Hook("PlayerSpawn", clear)
     self:Hook("PlayerDisconnected", clear)

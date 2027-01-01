@@ -9,7 +9,7 @@ return function(modules)
                     names[#names + 1] = other:Nick()
                 end
             end
-            return #names > 0 and table.concat(names, ", ") or BW.Config.Text.Admin.Empty
+            return #names > 0 and table.concat(names, ", ") or BW.TextFor(ply).Admin.Empty
         end
     }
 end

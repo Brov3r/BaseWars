@@ -1,3 +1,4 @@
+---@class BWAdminVotes : BWModule # Server voting and ballot eligibility.
 local MODULE = MODULE
 MODULE.Name = "Server Votes"
 MODULE.Author = "Brov3r"
@@ -22,14 +23,25 @@ local function authorized(vote)
     return true
 end
 
+local function wording(vote, text)
+    local labels = text.Votes
+    local choices = vote.standard and { labels.Yes, labels.No } or vote.choices
+    if vote.question then return vote.question, choices end
+    if vote.map then return format(labels.Map, vote), choices end
+    local duration = vote.seconds > 0 and format(text.Times, vote) or text.Forever
+    return format(labels[vote.title], { player = vote.player, duration = duration }), choices
+end
+
 --- Supplies one recipient's ballot without anyone else's choices. Server only.
 ---@param ply Player # Authenticated human receiving a sync or ballot.
 ---@return table? ballot # Remaining time, prompt and local vote state. Nil outside a vote.
 function MODULE:Snapshot(ply)
     if not active then return end
     local choice = active.voters[account(ply)]
+    local text = BW.TextFor(ply).Admin
+    local question, choices = wording(active, text)
     return { id = active.id, seconds = math.max(0, active.deadline - RealTime()),
-        question = active.question, reason = active.reason, choices = active.choices,
+        question = question, reason = active.reason == t.Reason and text.Votes.Reason or active.reason, choices = choices,
         required = active.required, choice = choice or -1 }
 end
 
@@ -44,9 +56,10 @@ local function enforce(vote)
         end)
         return true
     end
-    if name == "votekick" then target:Kick(vote.reason) return true end
+    local reason = vote.reason == t.Reason and BW.TextFor(target).Admin.Votes.Reason or vote.reason
+    if name == "votekick" then target:Kick(reason) return true end
     local moderation = BW.Loader.Modules.adminmoderation
-    if name == "voteban" then return moderation.Ban(vote.actor, target, vote.seconds, vote.reason) end
+    if name == "voteban" then return moderation.Ban(vote.actor, target, vote.seconds, reason) end
     local restrict = moderation.Restriction(name == "votemute" and "mute" or "gag", false)
     return restrict(vote.actor, target, vote.seconds)
 end
@@ -55,30 +68,41 @@ local function finish(cancel)
     local vote = active
     if not vote then return end
     active = nil
-    local outcome, counts = t.Cancelled, {}
+    local outcome = "Cancelled"
     local best, leader, tie = 0, nil, false
-    for i, choice in ipairs(vote.choices) do
+    for i in ipairs(vote.choices) do
         local n = vote.counts[i]
-        counts[i] = format(t.Count, { choice = choice, count = n })
-        if n > best then best, leader, tie = n, choice, false
+        if n > best then best, leader, tie = n, i, false
         elseif n == best then tie = true end
     end
     if not cancel and authorized(vote) then
-        if vote.cast == 0 then outcome = t.Empty
-        elseif not vote.required then outcome = tie and t.Tie or format(t.Winner, { choice = leader })
-        elseif vote.counts[1] < vote.required then outcome = t.Failed
-        else outcome = enforce(vote) and t.Passed or t.Unavailable end
+        if vote.cast == 0 then outcome = "Empty"
+        elseif not vote.required then outcome = tie and "Tie" or "Winner"
+        elseif vote.counts[1] < vote.required then outcome = "Failed"
+        else outcome = enforce(vote) and "Passed" or "Unavailable" end
     end
-    local summary = format(t.Summary, vote)
-    local result = format(t.Result, { outcome = outcome, counts = table.concat(counts, ", ") })
+    -- Enforcement must run once, even when the ballot has several display languages.
+    local function results(text)
+        local labels, counts = text.Votes, {}
+        local question, choices = wording(vote, text)
+        for i, choice in ipairs(choices) do
+            counts[i] = format(labels.Count, { choice = choice, count = vote.counts[i] })
+        end
+        local status = labels[outcome]
+        if outcome == "Winner" then status = format(status, { choice = choices[leader] }) end
+        return format(labels.Summary, { question = question, cast = vote.cast, total = vote.total }),
+            format(labels.Result, { outcome = status, counts = table.concat(counts, ", ") })
+    end
+    local summary, result = results(BW.Config.Text.Admin)
     admin:Log("admin", vote.actor, vote.subject, summary .. " " .. result)
     local gateway = BW.Loader.Modules.adminnet
     for _, ply in ipairs(player.GetHumans()) do
         if gateway then
             gateway:Ballot(ply, { id = vote.id, done = true })
+            local summary, result = results(BW.TextFor(ply).Admin)
             gateway:Chat(ply, summary)
             gateway:Chat(ply, result)
-        else ply:ChatPrint(t.Cancelled) end
+        else ply:ChatPrint(BW.TextFor(ply).Admin.Votes.Cancelled) end
     end
     if vote.actor == admin.Console then vote.actor:ChatPrint(summary) vote.actor:ChatPrint(result) end
 end
@@ -92,9 +116,11 @@ local function start(vote)
         if key and not voters[key] then voters[key], total = 0, total + 1 end
     end
     if total < 1 then return false, "VoteEmpty" end
+    vote.standard = not vote.choices or #vote.choices == 0
     if not vote.choices then
-        vote.choices, vote.required = { t.Yes, t.No }, math.floor(total / 2) + 1
+        vote.required = math.floor(total / 2) + 1
     end
+    if vote.standard then vote.choices = { t.Yes, t.No } end
     MODULE.State.serial = (MODULE.State.serial or 0) % 2147483647 + 1
     vote.id, vote.voters, vote.total, vote.cast = MODULE.State.serial, voters, total, 0
     vote.deadline = RealTime() + math.Clamp(math.floor(BW.Config.Admin.Votes.Seconds), 1, 300)
@@ -102,9 +128,11 @@ local function start(vote)
     for i = 1, #vote.choices do vote.counts[i] = 0 end
     active = vote
     for _, ply in ipairs(player.GetHumans()) do
-        BW.Loader.Modules.adminnet:Ballot(ply, MODULE:Snapshot(ply))
+        local ballot = MODULE:Snapshot(ply)
+        if ballot then BW.Loader.Modules.adminnet:Ballot(ply, ballot) end
     end
-    return format(t.Started, vote)
+    local text = BW.TextFor(vote.actor).Admin
+    return format(text.Votes.Started, { question = wording(vote, text) })
 end
 
 --- Starts a non-binding plurality poll. Server only.
@@ -127,7 +155,7 @@ function MODULE.Poll(ply, question)
     end
     local prompt = table.remove(parts, 1)
     if #parts == 1 then return false, "VoteInvalid" end
-    return start({ name = "vote", actor = ply, question = prompt, choices = #parts == 0 and { t.Yes, t.No } or parts })
+    return start({ name = "vote", actor = ply, question = prompt, choices = parts })
 end
 
 --- Proposes one server-validated map. Server only.
@@ -136,7 +164,7 @@ end
 ---@return string|false message # Start confirmation or false on rejection.
 ---@return string? problem # Error key when rejected, omitted on success.
 function MODULE.Map(ply, map)
-    return start({ name = "votemap", actor = ply, map = map, question = format(t.Map, { map = map }) })
+    return start({ name = "votemap", actor = ply, map = map })
 end
 
 --- Opens a binding vote on a single authorized target. Server only.
@@ -149,12 +177,10 @@ end
 ---@return string? problem # Error key when rejected, omitted on success.
 function MODULE.Penalty(name, ply, target, seconds, reason)
     if name == "voteban" and target:IsBot() then return false, "NoTarget" end
-    local title = ({ votekick = t.Kick, voteban = t.Ban, votemute = t.Mute, votegag = t.Gag })[name]
+    local title = ({ votekick = "Kick", voteban = "Ban", votemute = "Mute", votegag = "Gag" })[name]
     if not title or #reason > 140 then return false, "Invalid" end
-    local text = BW.Config.Text.Admin
-    local duration = seconds > 0 and format(text.Times, { seconds = seconds }) or text.Forever
     return start({ name = name, actor = ply, target = target, subject = admin.Accounts[target].key,
-        seconds = seconds, reason = reason, question = format(title, { player = target:Nick(), duration = duration }) })
+        seconds = seconds, reason = reason, title = title, player = target:Nick() })
 end
 
 --- Counts at most one vote per account in the original electorate. Server only. Returns nothing.
@@ -172,7 +198,8 @@ function MODULE:Cast(ply, id, choice)
         active.cast = active.cast + 1
     end
     if active.cast == active.total then return finish() end
-    BW.Loader.Modules.adminnet:Ballot(ply, self:Snapshot(ply))
+    local ballot = self:Snapshot(ply)
+    if ballot then BW.Loader.Modules.adminnet:Ballot(ply, ballot) end
 end
 
 --- Ends votes at the deadline or on loss of the actor or target. Server only. Returns nothing.

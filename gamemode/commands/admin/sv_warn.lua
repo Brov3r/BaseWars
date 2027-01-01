@@ -8,7 +8,7 @@ return function(modules)
             local actor = ply == modules.admin.Console and t.ConsoleName or modules.ownership:GetKey(ply)
             if not modules.database:Query("INSERT INTO bw_admin_warnings(account,actor,reason,created) VALUES(?,?,?,?)",
                 { id, actor, reason, os.time() }) then return false end
-            other:Notify(BW.NotifyType.Warning, string.Interpolate(t.Warning, { reason = reason }))
+            other:Notify(BW.NotifyType.Warning, string.Interpolate(BW.TextFor(other).Admin.Warning, { reason = reason }))
             return true
         end
     }

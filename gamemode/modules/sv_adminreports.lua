@@ -1,3 +1,4 @@
+---@class BWAdminReports : BWModule # Server handling of support tickets.
 local MODULE = MODULE
 MODULE.Name = "Player Reports"
 MODULE.Author = "Brov3r"
@@ -19,10 +20,12 @@ local function live(person)
     local ply = person.player
     if connected(ply) and admin.Accounts[ply] and admin.Accounts[ply].key == person.key then return ply end
     if #person.key == 17 then
-        ply = player.GetBySteamID64(person.key)
-        if connected(ply) and admin.Accounts[ply] and admin.Accounts[ply].key == person.key then
-            person.player = ply
-            return ply
+        local online = player.GetBySteamID64(person.key)
+        --- SteamID64 lookup returns false when no player is connected.
+        ---@cast online Player|false
+        if online and connected(online) and admin.Accounts[online] and admin.Accounts[online].key == person.key then
+            person.player = online
+            return online
         end
     end
 end
@@ -32,9 +35,11 @@ local function changed()
     if gateway then gateway:ReportsChanged() end
 end
 
-local function feedback(row, message)
+local function feedback(row, key, values)
     local reporter = live(row.reporter)
-    if reporter and reporter ~= row.owner then BW.Loader.Modules.adminnet:Chat(reporter, message) end
+    if reporter and reporter ~= row.owner then
+        BW.Loader.Modules.adminnet:Chat(reporter, format(BW.TextFor(reporter).Admin.Reports[key], values))
+    end
 end
 
 local function log(row, actor, line)
@@ -60,24 +65,23 @@ function MODULE.Submit(ply, target, reason)
     local id = (MODULE.State.serial or 0) + 1
     MODULE.State.serial = id
     queue[id] = { id = id, reporter = sender, target = subject, reason = reason, created = os.time(), origins = {} }
-    local line = format(BW.Config.Text.Admin.Report, {
-        id = id, player = sender.name, target = subject.name, reason = reason
-    })
+    local values = { id = id, player = sender.name, target = subject.name, reason = reason }
     for _, other in ipairs(player.GetHumans()) do
-        if admin:Can(other, "reports.read") then BW.Loader.Modules.adminnet:Chat(other, line) end
+        if admin:Can(other, "reports.read") then
+            BW.Loader.Modules.adminnet:Chat(other, format(BW.TextFor(other).Admin.Report, values))
+        end
     end
     admin:Log("reports", ply, target, format(t.Created, queue[id]))
     changed()
-    return format(t.Submitted, queue[id])
+    return format(BW.TextFor(ply).Admin.Reports.Submitted, queue[id])
 end
 
 local function release(row)
     local actor = row.owner
     row.origins[actor] = nil
     row.owner = nil
-    local line = format(t.Released, row)
-    log(row, actor, line)
-    return line
+    log(row, actor, format(t.Released, row))
+    return format(BW.TextFor(actor).Admin.Reports.Released, row)
 end
 
 --- Applies the same assignment and resolution checks to chat, F4 and console commands. Server only.
@@ -97,9 +101,9 @@ function MODULE.Change(ply, id, operation, reason)
     if operation == "claim" then
         if row.owner or live(row.target) == ply then return false, "Denied" end
         row.owner = ply
-        line = format(t.Accepted, row)
-        log(row, ply, line)
-        feedback(row, line)
+        line = format(BW.TextFor(ply).Admin.Reports.Accepted, row)
+        log(row, ply, format(t.Accepted, row))
+        feedback(row, "Accepted", row)
     elseif not row.owner then return false, "ReportClaim"
     elseif operation == "release" then
         if row.origins[ply] then return false, "ReportBlocked" end
@@ -107,9 +111,10 @@ function MODULE.Change(ply, id, operation, reason)
     elseif operation == "resolve" then
         if not reason or #reason > 300 or not reason:find("%S") then return false, "Invalid" end
         if next(row.origins) then return false, "ReportBlocked" end
-        line = format(t.Closed, { id = id, reason = reason })
-        log(row, ply, line)
-        feedback(row, line)
+        local values = { id = id, reason = reason }
+        line = format(BW.TextFor(ply).Admin.Reports.Closed, values)
+        log(row, ply, format(t.Closed, values))
+        feedback(row, "Closed", values)
         queue[id] = nil
     else return false, "Invalid" end
     changed()
@@ -129,6 +134,7 @@ end
 ---@param ply Player|table # Authenticated reader or server console.
 ---@return table? page # Ordered active rows, nil for a denied reader.
 function MODULE:Page(ply)
+    local t = BW.TextFor(ply).Admin.Reports
     if not router:CanRun(ply, "reports") then return end
     local rows = {}
     for _, row in SortedPairs(queue) do
@@ -136,7 +142,7 @@ function MODULE:Page(ply)
         local status = t.Open
         if owner == ply then status = t.Mine
         elseif owner then
-            local name = BW.IsHidden(owner, ply) and BW.Config.Text.Admin.Staff or owner:Nick()
+            local name = BW.IsHidden(owner, ply) and BW.TextFor(ply).Admin.Staff or owner:Nick()
             status = format(t.Owner, { name = name })
         end
         rows[#rows + 1] = {
@@ -152,6 +158,7 @@ end
 ---@param ply Player|table # Authorized reader or server console.
 ---@return boolean|string result # True on delivery or a private empty-queue message.
 function MODULE.Open(ply)
+    local t = BW.TextFor(ply).Admin.Reports
     if BW.Config.Admin.Menu and ply ~= admin.Console then
         BW.Loader.Modules.adminnet:OpenPage(ply, "admin.reports")
         return true
@@ -191,17 +198,19 @@ local commands = { claim = "claim", release = "claim", resolve = "resolve",
 ---@return string|false message # Completion summary, or false on rejection.
 ---@return string? problem # Localized failure text for F4, omitted on success.
 function MODULE:Quick(ply, args)
+    local labels = BW.TextFor(ply).Admin
     local id, op, value = tonumber(args[1]), args[2], args[3]
     local row, command = queue[id], commands[op]
-    if not router:CanRun(ply, "reports") or not command then return false, BW.Config.Text.Admin.Denied end
-    if not row then return false, BW.Config.Text.Admin.ReportMissing end
+    if not router:CanRun(ply, "reports") or not command then return false, labels.Denied end
+    if not id or not row then return false, labels.ReportMissing end
     local ok, problem = router:Claim(ply, command)
-    if not ok then return false, problem or BW.Config.Text.Admin.Invalid end
+    if not ok then return false, problem or labels.Invalid end
     if command == "claim" or command == "resolve" then
         local line, key = MODULE.Change(ply, id, op, value)
-        return line, key and BW.Config.Text.Admin[key]
+        local problem = key and labels[key]
+        return line, type(problem) == "string" and problem or nil
     end
-    if row.owner ~= ply then return false, BW.Config.Text.Admin.ReportClaim end
+    if row.owner ~= ply then return false, labels.ReportClaim end
     local count, total = 0, 0
     if command == "return" then
         for who, pos in pairs(row.origins) do
@@ -214,7 +223,7 @@ function MODULE:Quick(ply, args)
             end
         end
     else
-        if not router:CanRun(ply, "return") then return false, BW.Config.Text.Admin.Denied end
+        if not router:CanRun(ply, "return") then return false, labels.Denied end
         for _, key in ipairs({ "reporter", "target" }) do
             if op == "both" or key == value then
                 total = total + 1
@@ -222,9 +231,9 @@ function MODULE:Quick(ply, args)
             end
         end
     end
-    if count == 0 then return false, BW.Config.Text.Admin.ReportMove end
+    if count == 0 then return false, labels.ReportMove end
     changed()
-    return format(t.Moved, { id = id, count = count, total = total })
+    return format(labels.Reports.Moved, { id = id, count = count, total = total })
 end
 
 --- Preserves open reports only across Lua refresh, never across map changes. Server only. Returns nothing.

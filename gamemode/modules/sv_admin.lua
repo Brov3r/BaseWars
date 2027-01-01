@@ -1,4 +1,8 @@
 --- Owns the single active BaseWars role independently of native GMod groups.
+---@class BWServerAdmin : BWModule # Server roles, permissions and command identities.
+---@field Accounts table<Player, table> # Active account records by player.
+---@field Roles table<string, table> # Effective role definitions by ID.
+---@field Permissions table<string, table> # Registered permissions by key.
 local MODULE = MODULE
 MODULE.Name = "Administration"
 MODULE.Author = "Brov3r"
@@ -102,7 +106,9 @@ function MODULE:CanTarget(ply, target)
     if type(target) == "string" then
         if #target ~= 17 or not target:match("^%d+$") or target < "76561197960265728" or target > "76561202255233023" then return false end
         local online = player.GetBySteamID64(target)
-        if IsValid(online) then return self:CanTarget(ply, online) end
+        --- SteamID64 lookup returns false when no player is connected.
+        ---@cast online Player|false
+        if online and IsValid(online) then return self:CanTarget(ply, online) end
         key, row = target, lookup(target)
     else
         key, row = account(target), accounts[target]
@@ -265,7 +271,7 @@ end
 ---@return function? publish # Call only after commit to sync and audit the role. Nil on rejection or storage failure.
 ---@return string? reason # Localized rejection message, absent on success.
 function MODULE:StagePromoRole(creator, target, id, seconds)
-    local rewards = BW.Config.Text.Rewards
+    local rewards = BW.TextFor(target).Rewards
     local actor, old = promoIssuer(creator, id), accounts[target]
     if not actor or not canTarget(actor, account(target), old) then return nil, rewards.RoleDenied end
     local active = current(old)
@@ -339,6 +345,8 @@ end
 
 local function parse(id, fields)
     local role = table.Copy(BW.Config.Roles[id] or {})
+    -- Join sounds belong to the server config and must not be persisted by the role editor.
+    role.JoinSound, role.JoinSoundVolume = nil, nil
     local function number(value, max)
         if value == "" then return nil end
         local n = tonumber(value)
@@ -357,7 +365,8 @@ local function parse(id, fields)
     role.PrefixIcon = fields.icon ~= "" and fields.icon or nil
     role.PrefixColor = fields.color ~= "" and fields.color or nil
     if hex then
-        role.PrefixColor = Color(tonumber(hex:sub(1, 2), 16), tonumber(hex:sub(3, 4), 16), tonumber(hex:sub(5, 6), 16))
+        role.PrefixColor = Color(tonumber(hex:sub(1, 2), 16) or 255, tonumber(hex:sub(3, 4), 16) or 255,
+            tonumber(hex:sub(5, 6), 16) or 255)
     end
     role.Permissions = flags(fields.permissions, permissions)
     if not role.Permissions then return end
@@ -470,7 +479,7 @@ function MODULE:Init()
     local defaults = { ["immunity.bypass"] = "superadmin", ["physgun.move"] = "admin", ["physgun.freeze"] = "admin",
         ["props.cleanup"] = "admin", ["reports.read"] = "moderator", ["actions.read"] = "moderator",
         ["vanish.see"] = "admin" }
-    for key, label in pairs(text.Permissions) do
+    for key, label in pairs(BW.TextKeys.Admin.Permissions) do
         self:RegisterPermission(key, label, defaults[key] or "superadmin")
     end
     self:Hook("PlayerInitialSpawn", function(mod, ply)

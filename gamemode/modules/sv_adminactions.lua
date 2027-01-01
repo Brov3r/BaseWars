@@ -1,3 +1,4 @@
+---@class BWAdminActions : BWModule # Server handlers for privileged player actions.
 local MODULE = MODULE
 MODULE.Name = "Admin Actions"
 MODULE.Author = "Brov3r"
@@ -145,6 +146,8 @@ end
 function MODULE:Init()
     if not BW.Config.Admin.Enabled then return end
     admin = BW.Loader.Modules.admin
+    --- Server modules resolve the permission authority for this realm.
+    ---@cast admin BWServerAdmin
     self:Hook("PlayerNoClip", function(_, ply, on)
         if on and (not mobile(ply) or not admin:Can(ply, "cmd.noclip")) then return false end
     end)

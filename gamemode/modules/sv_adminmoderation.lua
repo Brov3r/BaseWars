@@ -1,3 +1,4 @@
+---@class BWAdminModeration : BWModule # Communication and account penalties.
 local MODULE = MODULE
 MODULE.Name = "Moderation"
 MODULE.Author = "Brov3r"
@@ -9,7 +10,8 @@ local function key(target)
     return BW.Loader.Modules.ownership:GetKey(target)
 end
 
-local function banMessage(row)
+local function banMessage(row, viewer)
+    local t = BW.TextFor(viewer).Admin
     return string.Interpolate(t.Banned, {
         untilDate = row.expires == 0 and t.Forever or os.date("%Y-%m-%d %H:%M:%S", row.expires),
         reason = row.reason
@@ -29,7 +31,9 @@ function MODULE.Ban(_, ply, seconds, reason)
     if not db:Query("INSERT OR REPLACE INTO bw_admin_bans(account,expires,reason) VALUES(?,?,?)",
         { id, expires, reason }) then return false end
     local other = player.GetBySteamID64(id)
-    if IsValid(other) then other:Kick(banMessage({ expires = expires, reason = reason })) end
+    --- SteamID64 lookup returns false when no player is connected.
+    ---@cast other Player|false
+    if other and IsValid(other) then other:Kick(banMessage({ expires = expires, reason = reason }, other)) end
     return true
 end
 
@@ -80,15 +84,17 @@ function MODULE.SetBuildBan(target, seconds)
         BW.Loader.Modules.propprotection:RecheckHolds()
         target:DropObject()
     end
-    target:ChatPrint(seconds and t.BuildBlocked or t.BuildRestored)
+    local labels = BW.TextFor(target).Admin
+    target:ChatPrint(seconds and labels.BuildBlocked or labels.BuildRestored)
     return true
 end
 
 --- Formats a player identity for the id and who commands. Server only.
 ---@param other Player # Connected player to identify.
+---@param viewer? Player # Reader of the identity. Defaults to the identified player.
 ---@return string message # Private role and account details.
-function MODULE.Identity(other)
-    return string.Interpolate(t.Identity, {
+function MODULE.Identity(other, viewer)
+    return string.Interpolate(BW.TextFor(viewer or other).Admin.Identity, {
         player = other:Nick(), id = other:UserID(), steam = key(other) or other:SteamID(), role = admin:RoleID(other)
     })
 end
@@ -98,7 +104,10 @@ end
 ---@param other Player # Authorized recipient.
 ---@param message string # Validated message body.
 function MODULE.Tell(ply, other, message)
-    other:ChatPrint(string.Interpolate(t.Notice, { player = ply:Nick(), message = message }))
+    local labels = BW.TextFor(other).Admin
+    BW.Loader.Modules.adminnet:Chat(other, string.Interpolate(labels.Notice, {
+        player = ply == admin.Console and labels.ConsoleName or ply:Nick(), message = message
+    }))
 end
 
 --- Builds a broadcast handler with a fixed audience. Server only.
@@ -106,7 +115,7 @@ end
 ---@return function run # Command handler returning feedback for a muted sender or true after delivery.
 function MODULE.Broadcast(staff)
     return function(ply, message)
-        if MODULE:Muted(ply, "mute") then return t.Muted end
+        if MODULE:Muted(ply, "mute") then return BW.TextFor(ply).Admin.Muted end
         for _, other in ipairs(player.GetHumans()) do
             if not staff or admin:Can(other, "cmd.adminchat") then MODULE.Tell(ply, other, message) end
         end

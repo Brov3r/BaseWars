@@ -1,27 +1,39 @@
+---@class BWAdminCommands : BWModule # Command definitions and argument validation.
+---@field List table<string, table> # Effective command definitions by name.
+---@field Bindings table<string, table> # Removal callbacks owned by registered commands.
 local MODULE = MODULE
 MODULE.Name = "Admin Commands"
 MODULE.Author = "Brov3r"
 MODULE.Dependencies = { "admin", "adminactions", "adminmoderation", "adminphysgun", "adminvanish", "adminreports", "adminvotes" }
 
 local admin, router, t
+---@param ply Player|table # Requesting player or server console.
+---@param token string # Player selector, name, user ID or SteamID64.
+---@return Player? target # A unique connected player, absent on ambiguous or invalid input.
 local function playerMatch(ply, token)
     if ply == admin.Console and (token == "^" or token == "@") then return end
     if token == "^" then return ply end
     if token == "@" then
         local ent = ply:GetEyeTrace().Entity
-        if IsValid(ent) and ent:IsPlayer() then return ent end
+        if ent and IsValid(ent) and ent:IsPlayer() then
+            --- The aim selector accepts only live player entities.
+            ---@cast ent Player
+            return ent
+        end
         return
     end
     if token:match("^#%d+$") then
         local id = tonumber(token:sub(2))
-        if id > 2147483647 then return end
+        if not id or id > 2147483647 then return end
         local other = Player(id)
         if IsValid(other) and other:UserID() == id then return other end
         return
     end
     if #token == 17 and token:match("^%d+$") then
         local other = player.GetBySteamID64(token)
-        if IsValid(other) then return other end
+        --- SteamID64 lookup returns false when no player is connected.
+        ---@cast other Player|false
+        if other and IsValid(other) then return other end
         return
     end
     local match, exact, count, hits = nil, nil, 0, 0
@@ -60,6 +72,7 @@ function MODULE:ParseDuration(value)
 end
 
 local function argument(ply, kind, value)
+    local t = BW.TextFor(ply).Admin
     if value == "" or value:find("%c") or not utf8.len(value) then return end
     if kind == "text" or kind == "reason" or kind == "poll" then
         if #value <= 300 and value:find("%S") then return value end
@@ -72,7 +85,7 @@ local function argument(ply, kind, value)
     elseif kind == "number" or kind == "warning" then
         if not value:match("^%-?%d+$") then return end
         local n = tonumber(value)
-        if math.abs(n) <= 9007199254740991 then return n end
+        if n and math.abs(n) <= 9007199254740991 then return n end
     elseif kind == "weapon" then
         if table.HasValue(BW.Config.Admin.Weapons, value) then return value end
     elseif kind == "role" then
@@ -85,13 +98,14 @@ local function argument(ply, kind, value)
     else
         if value == "*" then return nil, t.Invalid end
         local other = playerMatch(ply, value)
-        if not IsValid(other) or BW.IsHidden(other, ply) then return nil, t.NoTarget end
+        if not other or not IsValid(other) or BW.IsHidden(other, ply) then return nil, t.NoTarget end
         if kind == "any" or kind == "self" and other == ply or admin:CanTarget(ply, other) then return other end
         return nil, t.Denied
     end
 end
 
 local function single(ply, name, spec, handler, args)
+    local t = BW.TextFor(ply).Admin
     local parsed = {}
     for i, kind in ipairs(spec.args) do
         local value = args[i]
@@ -100,7 +114,7 @@ local function single(ply, name, spec, handler, args)
         if item == nil then
             return nil, err or string.Interpolate(t.Usage, {
                 usage = (ply == admin.Console and BW.Config.Commands.ConsolePrefix or BW.Config.Commands.ChatPrefix)
-                    .. name .. " " .. spec.hint
+                    .. name .. " " .. router:Hint(spec, ply)
             })
         end
         parsed[i] = item
@@ -111,7 +125,9 @@ local function single(ply, name, spec, handler, args)
         target = admin.Accounts[target] and admin.Accounts[target].key
     elseif spec.args[1] == "steam" or spec.args[1] == "account" then
         local online = player.GetBySteamID64(target)
-        display = IsValid(online) and online:Nick() or t.OfflineTarget
+        --- SteamID64 lookup returns false when no player is connected.
+        ---@cast online Player|false
+        display = online and IsValid(online) and online:Nick() or BW.TextKeys.Admin.OfflineTarget
     else target = nil end
     local result, problem = handler(ply, unpack(parsed))
     -- Some handlers forward internal database errors. Only localized message keys are safe to display.
@@ -136,8 +152,8 @@ local function announce(ply, name, spec, target, parsed, args)
         if kind == "other" then
             fields.other = value:Nick()
         elseif kind == "duration" then
-            if value == 0 then fields.duration = t.Forever
-            elseif args[i]:match("^%d+$") then fields.duration = string.Interpolate(t.Minutes, { minutes = value / 60 })
+            if value == 0 then fields.duration = BW.TextKeys.Admin.Forever
+            elseif args[i]:match("^%d+$") then fields.duration = value / 60
             else fields.duration = args[i] end
         elseif kind == "number" or kind == "warning" then
             fields[kind] = string.format("%.0f", value)
@@ -149,6 +165,7 @@ local function announce(ply, name, spec, target, parsed, args)
 end
 
 local function execute(ply, name, spec, handler, args)
+    local t = BW.TextFor(ply).Admin
     -- Preserve the existing target + duration form when the camera is omitted.
     if spec.args[2] == "view" and (not args[2] or args[2]:match("^%d")) then table.insert(args, 2, "chase") end
     -- Only an omitted argument defaults to the caller. Never retry a failed lookup on the caller.
@@ -257,7 +274,7 @@ end
 ---@param owner table # Module owning the handler for refresh cleanup.
 ---@param name string # Unique lowercase command key.
 ---@param role BWAdminCommand|string # Command definition or the default role in the positional API.
----@param schema? string # Argument schema when using the positional API.
+---@param schema? string # Positional argument schema. Omit or pass nil for a command without arguments.
 ---@param handler? function # Handler when using the positional API.
 ---@param options? table # Additional command options when using the positional API.
 ---@return boolean registered # False for a disabled command, name conflict or inactive module.
@@ -265,20 +282,22 @@ function MODULE:Register(owner, name, role, schema, handler, options)
     local override = BW.Config.Admin.Commands[name] or {}
     if not BW.Config.Admin.Enabled or override.Enabled == false or self.List[name] then return false end
     if type(role) == "table" then
-        options, role, schema, handler = role, role.Role, role.Args or "", role.Run
+        options = role
+        role, schema, handler = options.Role, options.Args, options.Run
     end
+    schema = schema or ""
     options = options or {}
     if override.Provider and override.Provider ~= (options.Provider or owner.ID) then return false end
     assert(type(role) == "string" and admin.Roles[role], "Missing default role for " .. name)
     local label = options.Label or t.Help[name]
-    local permission = options.Permission or "cmd." .. name
+    local permission = options.Permission or ("cmd." .. name)
     assert(type(handler) == "function" and type(label) == "string", "Missing command handler or label for " .. name)
     assert(options.Permission or not admin.Permissions[permission], "Permission already registered for " .. name)
-    local args, labels = {}, {}
+    local args = {}
     local rest, duration = false, nil
     for key in schema:gmatch("%S+") do
         assert(not rest and t.Args[key] and key ~= "arguments" and key ~= "product", "Invalid arguments for " .. name)
-        args[#args + 1], labels[#labels + 1] = key, "<" .. t.Args[key] .. ">"
+        args[#args + 1] = key
         rest = key == "reason" or key == "text" or key == "poll"
         if key == "duration" then duration = #args end
     end
@@ -288,19 +307,14 @@ function MODULE:Register(owner, name, role, schema, handler, options)
     local optional = options.OptionalDuration == true
     assert(not optional or duration and (duration == #args or args[duration + 1] == "reason"),
         "Expected an optional duration at the end or before a reason for " .. name)
-    if optional then labels[duration] = t.OptionalDuration end
-    if options.OptionalReason then labels[#args] = t.Votes.OptionalReason end
-    if args[2] == "view" then labels[2] = t.ViewHint end
     local defaultSelf = args[1] == "self" and not rest and (not duration or optional and duration == 2)
         or args[1] == "any" and #args == 1
-    if defaultSelf then labels[1] = t.OptionalPlayer end
     local spec = {
         permission = permission, args = args, label = label, defaultSelf = defaultSelf or nil,
         duration = duration, optionalDuration = optional or nil, announce = role ~= "user" and options.Announce ~= false,
         optionalReason = options.OptionalReason, defaultTime = options.DefaultTime,
         multi = multi and playerFirst and math.Clamp(BW.Config.Admin.MaxTargets, 1, 32) or nil,
         column = override.Column or options.Column,
-        hint = string.Interpolate(t.CommandHint, { args = table.concat(labels, " "), description = label }),
         audit = options.Audit ~= false and role ~= "user",
         suggest = options.Suggest ~= false and override.Suggest ~= false
     }
@@ -349,7 +363,7 @@ end
 local function includeRoute(name, route)
     local options = route.options
     local override = BW.Config.Admin.Commands[name] or {}
-    local hint = BW.Config.Text.ChatBox.Commands[name]
+    local hint = BW.TextKeys.ChatBox.Commands[name]
     local label = t.Help[name] or hint or name
     local args = {}
     if options.MaxArgs ~= 0 then args[1] = options.Argument or "arguments" end
@@ -365,7 +379,7 @@ end
 
 --- Binds each discovered command independently so one broken extension cannot disable moderation. Server only. Returns nothing.
 function MODULE:Init()
-    admin, router, t = BW.Loader.Modules.admin, BW.Loader.Modules.commands, BW.Config.Text.Admin
+    admin, router, t = BW.Loader.Modules.admin, BW.Loader.Modules.commands, BW.TextKeys.Admin
     self.List, self.Bindings = {}, {}
     if not BW.Config.Admin.Enabled then return end
     for name, route in pairs(router.Files) do includeRoute(name, route) end

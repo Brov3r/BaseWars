@@ -1,3 +1,5 @@
+---@class BWAdminJail : BWModule # Server confinement and restricted zones.
+---@field Active table<Player, table> # Confinement records for jailed players.
 local MODULE = MODULE
 MODULE.Name = "Jail Sentences"
 MODULE.Author = "Brov3r"
@@ -158,6 +160,8 @@ function MODULE:Init()
         active[ply], spawning[ply] = nil, nil
     end)
     self:Timer("Sentences", 0.25, 0, function(mod)
+        --- Timer callbacks receive the module that registered them.
+        ---@cast mod BWAdminJail
         local now = RealTime()
         for ply, row in pairs(active) do
             if not IsValid(ply) or row.expires > 0 and row.expires <= now then

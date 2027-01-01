@@ -1,3 +1,4 @@
+---@class BWAdminVotePanel : BWModule # Client ballot controls.
 local MODULE = MODULE
 MODULE.Name = "Voting Panel"
 MODULE.Author = "Brov3r"
@@ -88,7 +89,10 @@ local function build(open)
             if not canVote or ballot ~= vote or not interactive or not IsValid(g_ContextMenu)
                 or not g_ContextMenu:IsVisible() or RealTime() >= deadline or RealTime() < waiting then return end
             waiting = RealTime() + 0.5
-            BW.Loader.Modules.admin:Send(nil, "ballot", { vote.id, index })
+            local admin = BW.Loader.Modules.admin
+            --- The client controller sends votes to the server.
+            ---@cast admin BWClientAdmin
+            admin:Send(nil, "ballot", { vote.id, index })
             ui.PlayClick()
         end
         y = top + height + 5
