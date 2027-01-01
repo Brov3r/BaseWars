@@ -43,7 +43,7 @@ local function population(d, f)
     -- Count connected players only. Reserved seats must not keep an empty faction active.
     local total, citizens, levels, known = 0, 0, 0, 0
     for _, member in player.Iterator() do
-        if IsValid(member) then
+        if IsValid(member) and not BW.IsHidden(member) then
             --- Public profile fields may arrive after the player entity.
             ---@cast member BWScoreboardPlayer
             total = total + 1
@@ -117,7 +117,7 @@ local function refresh(self)
     d.hours = seconds and math.floor(seconds / 3600)
     d.minutes = seconds and math.floor(seconds / 60) % 60
     d.Time = seconds and string.Interpolate(text.Duration, d) or loading
-    d.Group = ui.Fit(ply:GetUserGroup(), f.Body, self:GetWide() / 2 - 200 * f.Scale)
+    d.Group = ui.Fit(BW.RoleID(ply), f.Body, self:GetWide() / 2 - 200 * f.Scale)
     d.Karma = tostring(ply.GetKarma and ply:GetKarma() or loading)
     d.Kills = tostring(ply:GetTotalKills() or loading)
     d.Deaths = tostring(ply:GetTotalDeaths() or loading)

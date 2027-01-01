@@ -28,7 +28,7 @@ end
 local function collect(talker, radius, limit)
     local origin, total, maxSquared = talker:GetPos(), 0, radius * radius
     for _, ply in player.Iterator() do
-        if IsValid(ply) and ply ~= talker and not ply:IsDormant() then
+        if IsValid(ply) and ply ~= talker and not ply:IsDormant() and not BW.IsHidden(ply) then
             local distance = origin:DistToSqr(ply:GetPos())
             if distance <= maxSquared then
                 total = total + 1

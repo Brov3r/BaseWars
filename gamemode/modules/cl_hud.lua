@@ -271,7 +271,7 @@ local function drawAllies(hud, ply)
     for i = #ids, 1, -1 do
         local row, uid = hud.allyRows[i], ids[i]
         if not IsValid(row.player) or row.player:UserID() ~= uid then row.player = Player(uid) end
-        if IsValid(row.player) then
+        if IsValid(row.player) and not BW.IsHidden(row.player) then
             y = y - hud.allyHeight
             if y < 0 then break end
             drawAlly(hud, row, row.player:Nick(), group.Vitals and group.Vitals[uid], y)

@@ -280,10 +280,10 @@ local function playerMessage(_, ply, raw, teamOnly, dead)
         return true
     end
 
-    local group = ply:GetUserGroup()
-    local role = config.Roles[group] or config.Roles.user or {}
+    local group = BW.RoleID(ply)
+    local role = BW.Role(group) or config.Roles.user or {}
     local t, c, palette = config.Text.ChatBox, config.Colors, config.Palette
-    local message = { time = RealTime(), icon = badges[group] or badges.user, parts = {}, plain = text }
+    local message = { time = RealTime(), icon = role.Badge or badges[group] or badges.user, parts = {}, plain = text }
     if dead then textPart(message, t.Dead, c.Error, true) end
     if teamOnly then
         local channel = config.Factions.Enabled and t.Faction or t.Team

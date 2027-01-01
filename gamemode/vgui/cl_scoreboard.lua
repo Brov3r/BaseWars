@@ -187,7 +187,8 @@ local function update(self, ply, data)
         data.Icon = icons.bot
         data.Ping, data.PingColor = BW.Config.Text.Scoreboard.Bot, colors.TextMuted
     else
-        data.Icon = self.RoleIcons[ply:GetUserGroup()] or self.RoleIcons.user or icons.user
+        local role = BW.Role(BW.RoleID(ply))
+        data.Icon = role and role.Badge or self.RoleIcons[BW.RoleID(ply)] or self.RoleIcons.user or icons.user
         local ping = ply:Ping()
         data.Ping = tostring(ping)
         data.PingColor = ping < 80 and colors.Success or ping < 150 and colors.Warning or colors.Error
@@ -275,7 +276,7 @@ local function profileDetails(self, ply, details)
             deathsText = deaths and fit(string.Interpolate(t.TotalDeaths, values), font, secondLimit) or loading
         end
         local rank = BW.Config.Text.Factions.Ranks[ply:GetFactionRank()] or t.NoRank
-        local group = ply:GetUserGroup()
+        local group = BW.RoleID(ply)
         if values.rank ~= rank or values.group ~= group then
             values.rank, values.group = rank, group
             roleText = fit(string.Interpolate(t.FactionRole, values), font, thirdLimit)
@@ -425,11 +426,13 @@ function PANEL:PerformLayout(w, h)
         layout(self, w, h)
     end
     local _, roster = player.Iterator()
-    if self.Roster == roster then return end
-    self.Roster = roster
-    if not IsValid(self.Selected) then self.Selected, self.Details = nil, nil end
+    local admin = BW.Loader.Modules.admin
+    local hidden = admin and admin.Hidden
+    if self.Roster == roster and self.Hidden == hidden then return end
+    self.Roster, self.Hidden = roster, hidden
+    if not IsValid(self.Selected) or BW.IsHidden(self.Selected) then self.Selected, self.Details = nil, nil end
     for ply, row in pairs(self.Rows) do
-        if not IsValid(ply) then
+        if not IsValid(ply) or BW.IsHidden(ply) then
             if row.Details then row.Details:Remove() end
             row:Remove()
             self.Rows[ply] = nil
@@ -438,7 +441,7 @@ function PANEL:PerformLayout(w, h)
     -- player.Iterator shares its cached list with every other consumer. Sort our own controls.
     self.Order = {}
     for _, ply in ipairs(roster) do
-        if IsValid(ply) then
+        if IsValid(ply) and not BW.IsHidden(ply) then
             self.Rows[ply] = self.Rows[ply] or createRow(self, ply)
             self.Order[#self.Order + 1] = self.Rows[ply]
         end
@@ -453,7 +456,8 @@ function PANEL:Think()
     if not BW.Config.Scoreboard.Enabled then return self:Hide() end
     if self.ScreenW ~= ScrW() or self.ScreenH ~= ScrH() then self:SetSize(ScrW(), ScrH()) end
     local _, roster = player.Iterator()
-    if self.Roster ~= roster or self.Config ~= BW.Config then
+    local admin = BW.Loader.Modules.admin
+    if self.Roster ~= roster or self.Config ~= BW.Config or self.Hidden ~= (admin and admin.Hidden) then
         return self:InvalidateLayout()
     end
     if RealTime() >= self.NextUpdate then refresh(self, false) end

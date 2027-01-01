@@ -384,7 +384,7 @@ local function memberRow(self, parent, y, member, group)
     row.Paint = function(btn, w, h)
         if not IsValid(member) then return end
         local level = member.GetLevel and member:GetLevel() or BW.Config.Text.HUD.Loading
-        local role = member:GetUserGroup()
+        local role = BW.RoleID(member)
         if level ~= cached or role ~= cachedRole then
             cached, cachedRole = level, role
             details = fit(string.Interpolate(t.PlayerInfo, { level = level, role = role }), f.Detail, available)
@@ -425,6 +425,9 @@ end
 
 local function sortedMembers(group, citizens)
     local members = group and group:GetOnlineMembers() or citizens
+    for i = #members, 1, -1 do
+        if BW.IsHidden(members[i]) then table.remove(members, i) end
+    end
     table.sort(members, function(a, b)
         local left = group and ranks[group.Members[a:UserID()]] or 0
         local right = group and ranks[group.Members[b:UserID()]] or 0
@@ -458,7 +461,7 @@ end
 
 local function leaderName(self, group)
     local leader = group:GetLeader()
-    return IsValid(leader) and leader:Nick() or self.Text.Offline
+    return IsValid(leader) and not BW.IsHidden(leader) and leader:Nick() or self.Text.Offline
 end
 
 local function accessLabel(self, group)
@@ -609,7 +612,7 @@ local function roster(self, page, scroll)
     for _, member in player.Iterator() do
         --- Every connected player has the roster's membership reader.
         ---@cast member BWFactionPlayer
-        if IsValid(member) then
+        if IsValid(member) and not BW.IsHidden(member) then
             local id = member:GetFactionID() or 0
             if id == 0 then citizens[#citizens + 1] = member end
             if names[id] then table.insert(names[id], member:Nick()) end
@@ -968,7 +971,12 @@ end
 function PANEL:Think()
     if not IsValid(LocalPlayer()) then return end
     if self.Request and RealTime() >= self.Deadline then self:Result(self.Text.Timeout) end
-    if self.Dirty or self.PlayerCount ~= player.GetCount() then rebuild(self) end
+    local admin = BW.Loader.Modules.admin
+    local hidden = admin and admin.Hidden
+    if self.Dirty or self.PlayerCount ~= player.GetCount() or self.Hidden ~= hidden then
+        self.Hidden = hidden
+        rebuild(self)
+    end
     layoutList(self)
 end
 

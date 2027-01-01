@@ -22,7 +22,7 @@ end
 local function candidates()
     local names = {}
     for _, ply in player.Iterator() do
-        if IsValid(ply) then
+        if IsValid(ply) and not BW.IsHidden(ply) then
             local name = string.Trim(utf8.force(ply:Nick()))
             if name ~= "" then
                 names[#names + 1] = { name = name, key = fold(name), player = ply }
