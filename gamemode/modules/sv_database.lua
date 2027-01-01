@@ -393,9 +393,13 @@ local function persist(profile, operation)
 end
 
 -- Only clear dirty flags after both the profile and its history have committed.
-local function flush(batch, transfer)
+local function flush(batch, transfer, claim)
     if #batch == 0 then return true end
     local ok, err = MODULE:Transaction(function()
+        if claim then
+            local accepted, failure = claim(MODULE)
+            if not accepted then return false, failure end
+        end
         local operation
         if transfer then
             operation = assert(MODULE:QueryValue(statements.nextOperation))
@@ -483,7 +487,7 @@ end
 
 -- A linked change must pass every field's constraints before any value becomes
 -- visible. Commit it as one snapshot so a failed save cannot split the change.
-local function commitLinked(profile, key, changes, reason, actor)
+local function commitLinked(profile, key, changes, reason, actor, claim)
     if type(changes) ~= "table" or changes[key] == nil then return false, "Invalid profile change set" end
     for name, input in pairs(changes) do
         local field = fields[name]
@@ -501,7 +505,7 @@ local function commitLinked(profile, key, changes, reason, actor)
                 draft.dirty[name], draft.values[name] = true, value
             end
         end
-        local ok, err = flush({ draft })
+        local ok, err = flush({ draft }, nil, claim)
         if not ok then return false, err end
         profile.dirty, profile.history = {}, {}
     end
@@ -517,7 +521,7 @@ local function commitLinked(profile, key, changes, reason, actor)
     return true
 end
 
-local function change(target, key, method, input, reason, actor)
+local function change(target, key, method, input, reason, actor, claim)
     if inTransaction then return false, "Cannot change cached profiles in a raw SQL transaction" end
     local field = fields[key]
     if not field or not field.methods[method] then return false, "Unavailable field operation" end
@@ -528,7 +532,10 @@ local function change(target, key, method, input, reason, actor)
     local current = profile.values[key]
     local value, failure = calculate(field, current, method, input)
     if value == nil then return false, failure end
-    if value == current then return true end
+    if value == current then
+        if claim then return false, "Empty transaction" end
+        return true
+    end
     if reason == nil or reason == "" then reason = field.methods[method] end
     if type(reason) ~= "string" or #reason > config.History.ReasonBytes or reason:find("%z") then return false, "Invalid reason" end
     if actor ~= nil and type(actor) ~= "string" then
@@ -541,12 +548,12 @@ local function change(target, key, method, input, reason, actor)
     -- false and a reason to reject it, or a replacement set including the original key.
     local changes, problem = hook.Run("BW.ProfileChanging", profile.ply or profile.id, key, current, value)
     if changes == false then return false, problem or "Profile change rejected" end
-    if changes ~= nil then return commitLinked(profile, key, changes, reason, actor) end
+    if changes ~= nil then return commitLinked(profile, key, changes, reason, actor, claim) end
 
     if profile.bot then
         publish(profile, field, value)
-    elseif not profile.ply or method == "Remove" or actor then
-        local ok, problem = flush({ stage(profile, field, value, reason, actor) })
+    elseif not profile.ply or method == "Remove" or actor or claim then
+        local ok, problem = flush({ stage(profile, field, value, reason, actor) }, nil, claim)
         if not ok then return false, problem end
         accept(profile, field, value)
     else
@@ -556,6 +563,32 @@ local function change(target, key, method, input, reason, actor)
     end
     profileChanged(profile, key, current, value, key)
     return true
+end
+
+--- Commits a money change and its receipt in the same SQLite transaction. Server only.
+---@param ply Player # Authenticated player with a persistent profile.
+---@param method "Add"|"Remove" # Credit a sale or debit a purchase.
+---@param amount number|string # Positive whole units, optionally supplied as exact decimal digits.
+---@param reason string # Audit label identifying the transaction.
+---@param claim fun(db: BWDatabase): boolean, string? # Write the receipt or return false to cancel the change.
+---@return boolean committed # True only after both writes commit.
+---@return string? err # Failure reason or nil on success.
+function MODULE:CommitMoney(ply, method, amount, reason, claim)
+    if not sessions[ply] or sessions[ply].bot or type(claim) ~= "function"
+        or (method ~= "Add" and method ~= "Remove") then return false, "Invalid money transaction" end
+    return change(ply, "Money", method, amount, reason, method == "Add" and ply or nil, claim)
+end
+
+--- Debits cosmetic coins only if the inventory entry commits in the same transaction. Server only.
+---@param ply Player # Authenticated buyer with a persistent profile.
+---@param price integer # Positive whole coins from the validated catalog.
+---@param claim fun(db: BWDatabase): boolean, string? # Insert ownership or reject the purchase before publishing the debit.
+---@return boolean committed # False if funds, ownership or storage prevent the purchase.
+---@return string? err # Internal failure reason or nil after both writes commit.
+function MODULE:CommitCoinPurchase(ply, price, claim)
+    if not sessions[ply] or sessions[ply].bot or type(claim) ~= "function"
+        or type(price) ~= "number" or price <= 0 or price % 1 ~= 0 then return false, "Invalid coin purchase" end
+    return change(ply, "Coins", "Remove", price, "Cosmetic purchase", nil, claim)
 end
 
 --- Reads a live value or an existing offline profile. Server only.

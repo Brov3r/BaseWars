@@ -1550,6 +1550,14 @@ BW.Config = {
                         History = "aggregated"
                     },
 
+                    --- Private whole coins for permanent cosmetic purchases and direct player transfers.
+                    Coins = {
+                        Type = "INTEGER", Default = 0, Min = 0,
+                        --- Allow staff to set balances on the server while clients only receive their own balance.
+                        Methods = { "Get", "Set", "Add", "Remove", "Transfer" },
+                        Sync = "private", History = "aggregated"
+                    },
+
                     --- Public reputation shown on name tags. Penalties can take the score below zero.
                     Karma = {
                         Type = "INTEGER",
