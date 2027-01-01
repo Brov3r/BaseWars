@@ -38,7 +38,7 @@ function MODULE:Init()
     menu = assert(BW.Loader.Modules.spawnmenu)
     props = assert(BW.Loader.Modules.prophealth)
     menu:RegisterTab("props", {
-        Label = BW.Config.Text.SpawnMenu.Props,
+        Label = BW.TextKeys.SpawnMenu.Props,
         Icon = "icon16/bricks.png",
         Order = -math.huge,
         Create = createProps

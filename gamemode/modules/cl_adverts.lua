@@ -48,12 +48,15 @@ local function configure(mod)
     end)
 end
 
+--- Rebuilds the parsed announcements on the existing schedule after a reload or language change. Client only. Returns nothing.
+function MODULE:RefreshLabels()
+    if IsValid(LocalPlayer()) then configure(self) end
+end
+
 --- Starts the client schedule once the game clock is synchronized. Returns nothing.
 function MODULE:Init()
     formatter = BW.Loader.Modules.chatformat
     self:Hook("InitPostEntity", configure)
-    self:Hook("OnReloaded", function(mod)
-        if IsValid(LocalPlayer()) then configure(mod) end
-    end)
-    if IsValid(LocalPlayer()) then configure(self) end
+    self:Hook("OnReloaded", self.RefreshLabels)
+    self:RefreshLabels()
 end

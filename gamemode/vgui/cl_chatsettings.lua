@@ -89,6 +89,7 @@ local function sliderRow(card, style, values, field, limits, y)
         ui.Caption(display, style.Detail, w - 34 * s, h / 2, c.Text, TEXT_ALIGN_CENTER)
         return true
     end
+    ---@param bar DSlider # Slider holding the normalized volume.
     slider.Paint = function(bar, w, h)
         local c = BW.Config.Colors
         local thickness = round(4 * s)

@@ -13,6 +13,7 @@
 ---@class BWMenuPageInfo : BWMenuSection # A validated page ready for the client window.
 ---@field Icon IMaterial # Resolved icon shared across window instances.
 ---@field Order number # Explicit order or the registration default.
+---@field LabelKey string # Original key or fixed caption to resolve when reopening the menu.
 ---@field Bound boolean # Hide this page while its owning category is unloaded.
 
 ---@class BWMenuCategory # A group of pages owned by one client module.
@@ -69,7 +70,7 @@ local function prepare(id, section, category, order)
     assert(type(section.Label) == "string" and type(section.Panel) == "string"
         and type(section.Order or order) == "number", "Invalid menu section " .. id)
     return {
-        Label = section.Label, Icon = resolveIcon(section.Icon, id), Panel = section.Panel, Order = section.Order or order,
+        Label = BW.Translate(section.Label), LabelKey = section.Label, Icon = resolveIcon(section.Icon, id), Panel = section.Panel, Order = section.Order or order,
         Category = category or section.Category, Open = section.Open, Enabled = section.Enabled,
         Bound = category ~= nil or categories[section.Category] ~= nil
     }
@@ -139,6 +140,7 @@ local function navigation()
         enabled[key] = not category.Enabled or category.Enabled()
     end
     for id, section in pairs(sections) do
+        section.Label = BW.Translate(section.LabelKey)
         local key = section.Category
         -- Independently registered tabs must not expose an internal ID when their category unloads.
         local visible = enabled[key] or (not categories[key] and not section.Bound)
@@ -157,7 +159,7 @@ local function navigation()
         group.Selected = group.IDs[1]
         local first = sections[group.Selected]
         local category = categories[first.Category]
-        group.Label = category and category.Label or first.Category or first.Label
+        group.Label = category and BW.Translate(category.Label) or first.Category or first.Label
         group.Icon = category and category.Icon or first.Icon
         group.Order = category and category.Order or first.Order
         group.Enabled = category and category.Enabled
@@ -190,10 +192,10 @@ end
 function MODULE:OpenSection(id)
     local section = sections[id]
     if not section or section.Enabled and not section.Enabled() then return false end
-    if not IsValid(window) then
+    if not window or not IsValid(window) then
         self.State.active = id
         toggle()
-        return IsValid(window) and window.Active == id
+        return window ~= nil and IsValid(window) and window.Active == id
     end
     if window.Active ~= id then return window:Select(id) end
     if section.Open then section.Open(window.Page, window, id) end

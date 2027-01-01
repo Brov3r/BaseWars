@@ -17,18 +17,18 @@ end
 --- Registers personal graphics preferences separately from staff diagnostics. Client only. Returns nothing.
 function MODULE:Init()
     menu = assert(BW.Loader.Modules.menu)
-    local label = BW.Config.Text.Menu.Settings
+    local label = BW.TextKeys.Menu.Settings
     menu:RegisterCategory("settings", {
         Label = label,
         Icon = gear,
         Order = 200,
         Tabs = {
             {
-                ID = "settings", Label = BW.Config.Text.Graphics.Title, Icon = "icon16/monitor.png",
+                ID = "settings", Label = BW.TextKeys.Graphics.Title, Icon = "icon16/monitor.png",
                 Panel = "BWGraphicsSettings", Open = open
             },
             {
-                ID = "settings.interface", Label = BW.Config.Text.Graphics.Interface.Title,
+                ID = "settings.interface", Label = BW.TextKeys.Graphics.Interface.Title,
                 Icon = "icon16/textfield.png", Panel = "BWInterfaceSettings", Open = open
             }
         }

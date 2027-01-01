@@ -56,7 +56,7 @@ local function participant(name, teamID, ply)
     -- GMod has already converted player entities to names and team IDs at this point.
     if teamID and teamID >= 0 then
         if IsValid(ply) and teamID == ply:Team() and name == ply:Name() then
-            return language.GetPhrase(BW.Config.Text.KillFeed.You), true
+            return BW.Config.Text.KillFeed.You, true
         end
         return label
     end
@@ -145,11 +145,11 @@ end
 ---@return string label # Localized cause, falling back to a readable class name for unknown weapons.
 function MODULE:CauseName(class, labels)
     local text = BW.Config.Text.KillFeed
-    if class == "suicide" then return labels and labels.Suicide or language.GetPhrase(text.Suicide) end
+    if class == "suicide" then return labels and labels.Suicide or text.Suicide end
     if not class or class == "worldspawn" or class == "trigger_hurt" then
-        return labels and labels.Environment or language.GetPhrase(text.Environment)
+        return labels and labels.Environment or text.Environment
     end
-    if class == "" then return labels and labels.Unknown or language.GetPhrase(text.Unknown) end
+    if class == "" then return labels and labels.Unknown or text.Unknown end
     return displayName(BW.Config.DeathScreen.ProjectileWeapons[class] or class)
 end
 
@@ -174,7 +174,7 @@ local function add(mod, attacker, attackerTeam, inflictor, victim, victimTeam)
     end
 
     cards[#cards + 1] = {
-        attacker = source, cause = cause, victim = target or language.GetPhrase(text.Unknown),
+        attacker = source, cause = cause, victim = target or text.Unknown,
         killed = killed, died = died
     }
     update(now, lifetime)

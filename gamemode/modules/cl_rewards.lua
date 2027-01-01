@@ -58,7 +58,7 @@ function MODULE:Init()
     menu = assert(BW.Loader.Modules.menu)
     channel = BW.Config.Rewards.Message
     net.Receive(channel, receive)
-    local text = BW.Config.Text.Rewards
+    local text = BW.TextKeys.Rewards
     menu:RegisterCategory("rewards", {
         Label = text.Category, Icon = "icon16/tag_blue.png", Order = 150,
         Tabs = {

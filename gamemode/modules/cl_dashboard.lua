@@ -13,7 +13,7 @@ local menu
 function MODULE:Init()
     menu = assert(BW.Loader.Modules.menu)
     menu:Register("dashboard", {
-        Label = BW.Config.Text.Dashboard.Title,
+        Label = BW.TextKeys.Dashboard.Title,
         Icon = "icon16/house.png",
         Order = -100,
         Panel = "BWDashboard",

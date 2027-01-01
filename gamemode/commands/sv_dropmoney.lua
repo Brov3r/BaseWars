@@ -8,7 +8,7 @@ return function(ply, args)
     local big = assert(BW.Loader.Modules.bigint, "BigInt is unavailable")
     --- Compare even oversized input without converting it to a rounded Lua number.
     ---@cast big BWBigInt
-    local economy, text = BW.Config.Economy, BW.Config.Text.Commands
+    local economy, text = BW.Config.Economy, BW.TextFor(ply).Commands
     local amount = big.Normalize(args[1])
     if not amount or big.Compare(amount, 0) <= 0 or big.Compare(amount, economy.MaxDropAmount) > 0 then
         ply:Notify(BW.NotifyType.Error, string.Interpolate(text.DropAmount, {

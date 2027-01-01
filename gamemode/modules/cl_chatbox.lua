@@ -292,7 +292,7 @@ local function playerMessage(_, ply, raw, teamOnly, dead)
     if role.Prefix and role.Prefix ~= "" then
         local color = role.PrefixColor
         if not IsColor(color) then color = palette[color] or c.Menu[color] or c.Text end
-        textPart(message, string.Interpolate(t.Prefix, { prefix = role.Prefix }), color, true)
+        textPart(message, string.Interpolate(t.Prefix, { prefix = BW.Translate(role.Prefix) }), color, true)
     end
     local tint, faction = senderStyle(ply)
     if faction and faction.Tag and faction.Tag ~= "" then

@@ -2,8 +2,11 @@ if SERVER then
     AddCSLuaFile()
 end
 
+---@class BWHands : SWEP # Empty hands equipped when no tool is in use.
+local SWEP = SWEP
+
 SWEP.Base = "weapon_base"
-SWEP.PrintName = "#basewars.hands"
+SWEP.PrintName = BW.Config.Text.Weapons.Hands
 SWEP.Author = "Brov3r"
 SWEP.HoldType = "normal"
 

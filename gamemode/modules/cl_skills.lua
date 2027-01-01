@@ -69,7 +69,7 @@ function MODULE:Init()
     channel = BW.Config.Skills.Message
     net.Receive(channel, receive)
     menu:Register("skills", {
-        Label = BW.Config.Text.Skills.Title, Icon = "icon16/chart_organisation.png",
+        Label = BW.TextKeys.Skills.Title, Icon = "icon16/chart_organisation.png",
         Order = 50, Panel = "BWSkillsPage", Open = open
     })
 end

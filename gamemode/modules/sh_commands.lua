@@ -17,6 +17,23 @@ local settings, routes, registered, cooldowns
 local stats
 local defaults = {}
 
+--- Formats an authorized command's help for chat, F4 or a usage error. Shared.
+---@param spec table # Registered argument schema with the original label and optional native hint.
+---@param ply? Player # Intended reader on the server. Defaults to English there and the local language on clients.
+---@return string hint # Localized usage with optional arguments in their actual positions.
+function MODULE:Hint(spec, ply)
+    if spec.native then return BW.Translate(spec.hint, ply) end
+    local text, labels = BW.TextFor(ply).Admin, {}
+    for i, key in ipairs(spec.args) do labels[i] = "<" .. text.Args[key] .. ">" end
+    if spec.optionalDuration then labels[spec.duration] = text.OptionalDuration end
+    if spec.optionalReason then labels[#labels] = text.Votes.OptionalReason end
+    if spec.args[2] == "view" then labels[2] = text.ViewHint end
+    if spec.defaultSelf then labels[1] = text.OptionalPlayer end
+    return string.Interpolate(text.CommandHint, {
+        args = table.concat(labels, " "), description = BW.Translate(spec.label, ply)
+    })
+end
+
 -- Use the same argument rules for chat and the original console argument string.
 -- Double quotes group a whole argument, including an empty one.
 local function parse(raw, limit, draftStart)
@@ -98,9 +115,9 @@ local function budget(ply, name)
     state.nextAttempt = now + settings.MinInterval
 
     local options = routes[name].options
-    local text = BW.Config.Text.Commands
+    local text = BW.TextFor(ply).Commands
     if not MODULE:CanRun(ply, name) then
-        return nil, BW.IsJailed(ply) and BW.Config.Text.Admin.Jailed or text.Denied, BW.NotifyType.Error, "denied"
+        return nil, BW.IsJailed(ply) and BW.TextFor(ply).Admin.Jailed or text.Denied, BW.NotifyType.Error, "denied"
     end
 
     local remaining = (state.ready[name] or 0) - now
@@ -135,9 +152,9 @@ end
 function MODULE:Claim(ply, name)
     local entry = routes[name]
     if not SERVER or not entry or entry.id ~= name or entry.prefix ~= "sv" then
-        return false, BW.Config.Text.Commands.Denied, "denied"
+        return false, BW.TextFor(ply).Commands.Denied, "denied"
     end
-    local ready, result, _, outcome = checkAccess(ply, name)
+    local ready, result, _, outcome = checkAccess(ply, name, name == "performance")
     if not ready then return false, result, outcome end
     ready[name] = result
     return true
@@ -160,10 +177,11 @@ local function dispatch(ply, entry, raw, fromChat, refresh)
     end
 
     local options = entry.options
-    local text, kind = BW.Config.Text.Commands, BW.NotifyType
+    local text, kind = BW.TextFor(ply).Commands, BW.NotifyType
     local args
     if #raw <= settings.MaxBytes and not raw:find("[%z\r\n]") then
-        args = parse(raw, math.min(options.MaxArgs or settings.MaxArgs, settings.MaxArgs))
+        local limit = fromChat == nil and options.ConsoleArgs or options.MaxArgs
+        args = parse(raw, math.min(limit or settings.MaxArgs, settings.MaxArgs))
     end
     if not args or #args < (options.MinArgs or 0) then
         ply:Notify(kind.Error, string.Interpolate(text.Arguments, { command = prefix .. name }))

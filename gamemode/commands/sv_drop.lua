@@ -25,7 +25,7 @@ return function(ply)
     local position = pickups:GetDropPosition(ply)
     if not position then return end
 
-    local text = BW.Config.Text.Commands
+    local text = BW.TextFor(ply).Commands
     local weapon = ply:GetActiveWeapon()
     if not IsValid(weapon) or weapon:IsMarkedForDeletion() or weapon:GetOwner() ~= ply then
         ply:Notify(BW.NotifyType.Error, text.DropWeapon)
