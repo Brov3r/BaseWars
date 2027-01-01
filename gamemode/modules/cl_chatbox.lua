@@ -337,6 +337,8 @@ end
 local function paint()
     local panel = activePanel()
     if not panel or panel:IsVisible() then return end
+    local shots = BW.Loader.Modules.adminscreenshot
+    if shots and shots:DeferPrivateHUD(paint) then return end
     local x, y = panel:GetPos()
     local log = panel.Log
     log:DrawLines(x + log:GetX(), y + log:GetY(), false)

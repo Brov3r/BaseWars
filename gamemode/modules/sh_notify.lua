@@ -320,6 +320,8 @@ end
 
 local function paint()
     if #cards == 0 then return end
+    local shots = BW.Loader.Modules.adminscreenshot
+    if shots and shots:DeferPrivateHUD(paint) then return end
     local now = RealTime()
     update(now)
     local settings = config.Notify
