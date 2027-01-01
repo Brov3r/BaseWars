@@ -2130,6 +2130,7 @@ BW.Config = {
     --- Physical test products for the Q menu. SpawnMenu.Tabs.shop controls purchase access too.
     Shop = {
         Distance = 128, -- Maximum reach in Source units from the buyer's eyes.
+        RefundsEnabled = true, -- Cover new purchases and automatic refunds. Pending payouts wait while disabled.
 
         --- Each role can buy items available to its shop parent and all preceding roles.
         --- Unlisted roles follow their normal Inherits field. This only affects purchases.

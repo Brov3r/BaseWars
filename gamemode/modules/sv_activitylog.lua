@@ -23,6 +23,11 @@ end
 ---@param item BWShopItem # Server catalog entry used to create the purchased object.
 ---@param price number|string # Exact normalized price in whole currency units.
 function MODULE:Purchase(ply, item, price)
+    local logs = BW.Loader.Modules.adminlogs
+    if logs and IsValid(ply) then
+        logs:Record("purchases", ply, nil, string.Interpolate(BW.Config.Text.Admin.Events.Buy,
+            { item = item.ID, price = big.Decimal(price) }))
+    end
     if not BW.Config.ServerLogs.ShopPurchases or not IsValid(ply) then return end
     BW.Log.info("[Shop]", actor(ply), "purchased", item.ID, "for", BW.Config.Economy.Currency .. big.Decimal(price))
 end
