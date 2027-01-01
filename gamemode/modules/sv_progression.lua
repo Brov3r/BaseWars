@@ -48,7 +48,7 @@ local function notifyLevelUp(_, target, key, previous, value, sourceKey)
     if key ~= "Level" or sourceKey ~= "Exp" or value <= previous then return end
     if not BW.NotifyType or type(target) == "string" or not IsValid(target) or target:IsBot() then return end
 
-    local text = string.Interpolate(BW.Config.Text.LevelUp, { level = value })
+    local text = string.Interpolate(BW.Config.Text.LevelUp, { level = value, points = value - previous })
     target:Notify(BW.NotifyType.Success, text)
 end
 

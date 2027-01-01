@@ -1472,7 +1472,7 @@ BW.Config = {
         Payday = "Payday! You received [{currency}{money}], [{karma} karma], [{exp} XP] and [{coins}].",
 
         --- A single experience award can cross several levels. Show only the final level.
-        LevelUp = "Level up! You reached level {level}.",
+        LevelUp = "Level up! You reached level {level} and earned {points} SP.",
 
         --- Private warning after a death pickup has been funded by the player's balance.
         MoneyLost = "Oops! You lost {currency}{amount}.",
