@@ -5,7 +5,9 @@ local MODULE = MODULE
 
 MODULE.Name = "Faction Manager"
 MODULE.Author = "Brov3r"
-MODULE.Dependencies = { "factions", "notify", "commands", "ownership" }
+MODULE.Dependencies = { "factions", "notify", "commands", "ownership", "requeststats" }
+
+local receiver
 
 ---@type BWFactions # Current public registry used to publish changes after server validation.
 local registry
@@ -501,32 +503,35 @@ local function reply(ply, id, problem)
 end
 
 local function receiveAction(bits, ply)
-    if not IsValid(ply) or not ply:IsPlayer() or ply:IsBot() then return end
-    if bits < 40 or bits % 8 ~= 0 or bits > BW.Config.Commands.MaxBytes * 8 then return end
+    if not IsValid(ply) or not ply:IsPlayer() or ply:IsBot() then return "denied" end
+    if bits < 40 or bits % 8 ~= 0 or bits > BW.Config.Commands.MaxBytes * 8 then return "invalid" end
     local id = net.ReadUInt(16)
     local commands = BW.Loader.Modules.commands
     --- The command registry owns the shared cooldown for chat, console and F4.
     ---@cast commands BWCommands
-    local allowed, reason = commands:Claim(ply, "faction")
+    local allowed, reason, outcome = commands:Claim(ply, "faction")
     if not allowed then
         if reason then reply(ply, id, reason) end
-        return
+        return outcome
     end
 
     local context, action = net.ReadUInt(16), net.ReadString()
     local count = fields[action]
-    if not count then return reply(ply, id, text.Denied) end
+    if not count then
+        reply(ply, id, text.Denied)
+        return "invalid"
+    end
     -- Do not apply a delayed management click to a different faction after a membership change.
     local seat = online[ply]
     if context ~= (seat and seat.group.id or 0) then return reply(ply, id, text.Unavailable) end
     local bytes, args = 5 + #action, { action }
     for i = 1, count do
-        if bytes >= bits / 8 then return end
+        if bytes >= bits / 8 then return "invalid" end
         local value = net.ReadString()
         bytes = bytes + #value + 1
         args[i + 1] = value
     end
-    if bits ~= bytes * 8 then return end
+    if bits ~= bytes * 8 then return "invalid" end
 
     if action == "create" or action == "edit" then
         if args[3] == "" then args[3] = nil end
@@ -564,6 +569,7 @@ end
 
 -- Citizens share a native team, but only confirmed faction members have a private chat.
 local function teamChat(_, message, teamOnly, listener, speaker)
+    if BW.IsHidden(speaker, listener) then return false end
     if not teamOnly or not BW.Config.Factions.Enabled then return end
     local group = faction(speaker)
     return group ~= nil and group == faction(listener) and speaker:Team() == group.ID and listener:Team() == group.ID
@@ -638,8 +644,12 @@ function MODULE:Init()
     waiting, online, repair = state.waiting, {}, {}
     util.AddNetworkString(settings.ActionMessage)
     util.AddNetworkString(settings.VitalsMessage)
-    net.Receive(settings.ActionMessage, receiveAction)
+    ---@type BWRequestStats # Counts faction forms independently of outgoing roster updates.
+    local stats = assert(BW.Loader.Modules.requeststats)
+    receiver = stats:Watch(settings.ActionMessage, receiveAction)
+    net.Receive(settings.ActionMessage, receiver)
     registry:Publish(0)
+    self:Hook("PlayerCanSeePlayersChat", teamChat)
     if not settings.Enabled then return end
     for _, group in pairs(state.groups) do
         for _, seat in ipairs(group.seats) do
@@ -669,7 +679,6 @@ function MODULE:Init()
     self:Timer("Expire", 1, 0, expire)
     self:Timer("Vitals", 0.25, 0, updateVitals)
 
-    self:Hook("PlayerCanSeePlayersChat", teamChat)
     self:Hook("EntityTakeDamage", protect)
 end
 
@@ -677,5 +686,5 @@ end
 function MODULE:Shutdown()
     if not settings then return end
     local key = settings.ActionMessage:lower()
-    if net.Receivers[key] == receiveAction then net.Receivers[key] = nil end
+    if net.Receivers[key] == receiver then net.Receivers[key] = nil end
 end

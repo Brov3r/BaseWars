@@ -5,6 +5,9 @@ local MODULE = MODULE
 
 MODULE.Name = "Chat Typing Gesture"
 MODULE.Author = "Brov3r"
+MODULE.Dependencies = SERVER and { "requeststats" } or {}
+
+local receiver
 
 local channel
 
@@ -24,9 +27,10 @@ if SERVER then
     end
 
     local function receive(bits, ply)
-        if bits ~= 1 or not IsValid(ply) or not ply:IsPlayer() or ply:IsBot() or not ply:IsConnected() then return end
+        if not IsValid(ply) or not ply:IsPlayer() or ply:IsBot() or not ply:IsConnected() then return "denied" end
+        if bits ~= 1 then return "invalid" end
         local open = net.ReadBool()
-        if open and not BW.Config.ChatBox.Enabled then return end
+        if open and not BW.Config.ChatBox.Enabled then return "denied" end
         if pending[ply] == open or (pending[ply] == nil and ply:GetNW2Bool(channel) == open) then return end
         if not next(pending) then MODULE:Timer("Sync", 0.1, 1, flush) end
         pending[ply] = open
@@ -36,14 +40,17 @@ if SERVER then
     function MODULE:Init()
         channel = BW.Config.ChatBox.TypingMessage
         util.AddNetworkString(channel)
-        net.Receive(channel, receive)
+        ---@type BWRequestStats # Counts client toggles before the next batched gesture update.
+        local stats = assert(BW.Loader.Modules.requeststats)
+        receiver = stats:Watch(channel, receive)
+        net.Receive(channel, receiver)
         self:Hook("PlayerDisconnected", function(_, ply) pending[ply] = nil end)
     end
 
     --- Applies pending changes before the loader cancels the timer. Server only. Returns nothing.
     function MODULE:Shutdown()
         flush()
-        if net.Receivers[channel:lower()] == receive then net.Receivers[channel:lower()] = nil end
+        if net.Receivers[channel:lower()] == receiver then net.Receivers[channel:lower()] = nil end
     end
     return
 end

@@ -421,6 +421,94 @@ BW.Config = {
             }
         },
 
+        --- Private server diagnostics and feedback when the server tightens building limits.
+        AntiLag = {
+            Title = "Performance",
+            Heading = "Server performance",
+            Unavailable = "Performance monitoring is disabled.",
+            WarmingUp = "Collecting the first server sample. Try again in a few seconds.",
+            Overload = "Critical server load at {tps} TPS. Open the performance tab for details.",
+            Limited = "Slow down. The current limit for {action} is {limit} per second.",
+            --- These labels identify the shared player budget that rejected a building action.
+            Actions = {
+                Props = "props", Entities = "other spawns", Constraints = "constraints", Tools = "building tools"
+            },
+            Summary = "{level} | {tps} / {target} TPS | {players} players | {entities} entities | {active} active props | Lua {memory} MiB",
+            Activity = "Peak tick gap {gap} ms | {spawn} spawns/s | {blocked} blocked/s | Peak ping {ping} ms | Peak loss {loss}%",
+            Snapshot = "Snapshot at {time}",
+            Clock = "%H:%M:%S",
+            Ticks = "Server ticks per second",
+            Physics = "Active physics props",
+            NoSample = "—",
+            Spawns = "Sandbox spawns per second",
+            Blocked = "Blocked actions/s",
+            Target = "{tps} / {target} TPS",
+            Objects = "{players} players   ·   {entities} entities   ·   {active} active props",
+            Runtime = "Lua {memory} MiB   ·   Peak tick gap {gap} ms",
+            Network = "Highest ping {ping} ms   ·   Highest loss {loss}%",
+            Sample = "{age}s ago   ·   {level}   ·   {tps} TPS   ·   {active} active   ·   {spawn} spawns/s   ·   {blocked} blocked/s",
+            Minutes = "−{minutes}m",
+            Now = "Snapshot",
+            --- These views share the same private snapshot and keep their selection across updates.
+            Views = { "Graphs", "Players", "Incidents", "Network" },
+            --- Describe the time window or ordering of each Performance view.
+            Ranges = { "Last 5 minutes", "Top 10 by active props", "Server + network", "" },
+            Previous = "Previous page",
+            Next = "Next page",
+            Page = "{page} / {pages}",
+            --- Player activity is ranked by awake props first, then recent building activity.
+            Players = {
+                --- The two action columns cover the last minute, independently of prop ownership.
+                Columns = { "#", "Player", "Active", "Total props", "Spawns · 60s", "Blocked · 60s" },
+                Unknown = "Player #{id}",
+                Empty = "No players have props or recent building activity.",
+                Note = "Ranked by awake, movable props. Individual CPU usage is unavailable."
+            },
+            --- Network graphs and per-player counters cover only BaseWars application payloads.
+            Traffic = {
+                --- An event keeps its highest severity until the triggering activity subsides.
+                Types = { "Net Flood", "Invalid Requests", "Command Spam", "Rate Limit Abuse" },
+                --- Flood uses a sustained per-second rate. All other thresholds use five-second totals.
+                Units = { "/s", "/5s", "/5s", "/5s" },
+                Alert = "{level} · {player} · {kind} · {value}{unit}",
+                Peak = "{value}{unit}",
+                Charts = "View graphs",
+                Ranking = "View top 10",
+                Back = "Back to top 10",
+                Requests = "Incoming requests/s",
+                Bytes = "Incoming payload (KB/s)",
+                Rejected = "Rejected requests/s",
+                Sample = "{age}s ago   ·   {requests} requests/s   ·   {kb} KB/s   ·   {rejected} rejected/s   ·   {tps} TPS",
+                --- The list shows five-second averages and one-minute peaks for the busiest players.
+                Columns = { "Player", "Req/s", "Peak/s", "KB/s", "Rejected", "Status" },
+                Empty = "No requests or commands in the last minute.",
+                Note = "Click a player for details. Rates average 5s. Peaks and rejections cover 60s.",
+                --- Service traffic and command attempts are identified separately in each player's detail view.
+                Detail = {
+                    --- Per-player channel totals include all messages in the last completed minute.
+                    Columns = { "{player}   ·   Channel", "Total · 60s", "Rejected · 60s" },
+                    Refresh = "Performance refresh (service)",
+                    Commands = "Command attempts (all sources)",
+                    Note = "Commands may overlap channels. Flood alerts exclude valid refreshes and screenshots."
+                }
+            },
+            --- Incident rows combine continuous server load and per-player network alerts.
+            Incidents = {
+                --- Show local start time, elapsed time and the worst readings within each event.
+                Columns = { "Started", "Duration", "Severity", "Incident", "Worst", "Status" },
+                Server = "Server load",
+                Physics = "{peak} active props",
+                Minimum = "{low} TPS",
+                Timestamp = "%d.%m %H:%M:%S",
+                Duration = "{minutes}m {seconds}s",
+                Open = "Ongoing", Closed = "Recovered",
+                Empty = "No server or network incidents recorded on this map.",
+                Note = "Local time. Up to 20 server and 20 network events. Worst shows min TPS or peak activity."
+            },
+            --- These names also label the colored bands in the server tick graph.
+            Levels = { "Normal", "Warning", "High", "Critical" }
+        },
+
         --- Labels, permission hints and confirmation prompts in the Utilities prop protection panel.
         PropProtection = {
             Category = "Prop Protection",
@@ -1856,6 +1944,52 @@ BW.Config = {
         EndOnPurchase = true  -- Includes live shop items acquired through ownership transfers.
     },
 
+    --- Measure server load and protect construction without changing existing property.
+    AntiLag = {
+        Enabled = true,
+        Message = "bw_Performance", -- Private server-to-admin snapshots requested through the command router.
+        RefreshInterval = 3, -- Seconds while the tab is visible. Zero switches to manual refresh. Respects the command cooldown.
+
+        --- Observe inbound BaseWars requests without changing any handler's permissions or rate limits.
+        Network = {
+            Enabled = true,
+            FloodPerSecond = 40, -- At least this many non-service messages in each of three consecutive seconds.
+            Invalid = 10, -- Malformed messages in the last five completed seconds.
+            Commands = 30, -- Registered command attempts in five seconds, including F4 forms.
+            Limited = 20, -- Requests rejected by an existing rate limit in five seconds.
+            CriticalMultiplier = 3, -- A multiple of the corresponding warning threshold.
+            NoticeInterval = 30 -- Minimum seconds between staff alerts about the same player.
+        },
+
+        --- Compare completed ticks with the engine target once per real second.
+        --- Thresholds descend from warning to critical. A single stall counts as one sample.
+        Monitor = {
+            Warmup = 5, -- Seconds to skip after map initialization, cleanup or Lua refresh.
+            WarningRatio = 0.95,
+            HighRatio = 0.80,
+            CriticalRatio = 0.60,
+            TriggerSamples = 3, -- Consecutive samples below each threshold before escalating.
+            RecoverySamples = 10 -- Consecutive samples above a threshold before relaxing its limit.
+        },
+
+        --- Limit each player's Sandbox requests in a rolling second. Shop purchases keep their own checks.
+        Spawn = {
+            Enabled = true,
+            NoticeInterval = 5, -- Seconds between private warnings across all four budgets.
+            HighScale = 0.5, -- Fractions of the regular rates, rounded down with a minimum of one.
+            CriticalScale = 0.25,
+            --- Props have a separate allowance. Ragdolls, effects, vehicles, NPCs, SWEPs and SENTs share Entities.
+            --- Constraints cover weld, axis and no-collide. Tools cover buttons, lamps, lights, cameras and duplication.
+            PerSecond = { Props = 5, Entities = 3, Constraints = 8, Tools = 5 }
+        },
+
+        --- Use the shared map clock for client cleanup. Set either interval to zero to disable it.
+        Cleanup = {
+            DecalInterval = 300, -- Seconds between clearing temporary decals.
+            SoundInterval = 900 -- Seconds between sound resets. This also cuts off ordinary playing sounds.
+        }
+    },
+
     --- Exposes BaseWars ownership and permission checks to CPPI addons independently of PropProtection.
     --- The built-in adapter never replaces an existing provider.
     CPPI = {
@@ -2803,4 +2937,11 @@ BW.Config = {
             ERROR = Color(255, 107, 107)
         }
     }
+}
+
+--- Stable wire order for per-channel counters. Use the actual configured names on both realms.
+BW.Config.AntiLag.Network.Channels = {
+    BW.Config.Admin.Message, BW.Config.Skills.Message, BW.Config.Rewards.Message,
+    BW.Config.Factions.ActionMessage, BW.Config.PropProtection.Message, BW.Config.Cosmetics.Shop.Message,
+    BW.Config.ChatBox.Message, BW.Config.ChatBox.TypingMessage, BW.Config.Admin.Screenshot.Message
 }

@@ -5,7 +5,9 @@ local MODULE = MODULE
 
 MODULE.Name = "Long Chat Messages"
 MODULE.Author = "Brov3r"
-MODULE.Dependencies = SERVER and { "commands", "factionmanager" } or {}
+MODULE.Dependencies = SERVER and { "commands", "factionmanager", "requeststats" } or {}
+
+local receiver
 
 -- Leave headroom for the engine's quoting. This threshold is in bytes, unlike the UI limit.
 local nativeBytes = 120
@@ -20,20 +22,20 @@ if SERVER then
 
     receive = function(bits, ply)
         local cfg = BW.Config.ChatBox
-        if not cfg.Enabled or not IsValid(ply) or not ply:IsPlayer() or ply:IsBot() or not ply:IsConnected() then return end
+        if not cfg.Enabled or not IsValid(ply) or not ply:IsPlayer() or ply:IsBot() or not ply:IsConnected() then return "denied" end
         -- One channel byte and a null-terminated string. Reject trailing data before dispatching commands.
         local bytes = bits / 8 - 2
-        if bytes % 1 ~= 0 or bytes <= nativeBytes or bytes > cfg.MaxLength * 4 then return end
+        if bytes % 1 ~= 0 or bytes <= nativeBytes or bytes > cfg.MaxLength * 4 then return "invalid" end
         local now, deadlines = RealTime(), MODULE.State.deadlines
-        if now < (deadlines[ply] or 0) then return end
+        if now < (deadlines[ply] or 0) then return "limited" end
         deadlines[ply] = now + cfg.LongMessageInterval
 
         local mode = net.ReadUInt(8)
-        if mode > 1 then return end
+        if mode > 1 then return "invalid" end
         local text = net.ReadString()
-        if #text ~= bytes or not validText(text, cfg.MaxLength) then return end
+        if #text ~= bytes or not validText(text, cfg.MaxLength) then return "invalid" end
         text = string.Trim(text)
-        if #text <= nativeBytes then return end
+        if #text <= nativeBytes then return "invalid" end
         local teamOnly = mode == 1
         local result = hook.Run("PlayerSay", ply, text, teamOnly)
         if not IsValid(ply) or (result ~= text and not validText(result, cfg.MaxLength)) then return end
@@ -87,15 +89,19 @@ function MODULE:Init()
     assert(cfg.MaxLength >= 1 and cfg.MaxLength <= 2048 and cfg.MaxLength % 1 == 0, "Invalid ChatBox.MaxLength")
     assert(cfg.LongMessageInterval > 0, "Invalid ChatBox.LongMessageInterval")
     channel = cfg.Message
+    receiver = receive
     if SERVER then
         util.AddNetworkString(channel)
         self.State.deadlines = self.State.deadlines or {}
         self:Hook("PlayerDisconnected", function(_, ply) self.State.deadlines[ply] = nil end)
+        ---@type BWRequestStats # Only the server observes incoming long chat messages.
+        local stats = assert(BW.Loader.Modules.requeststats)
+        receiver = stats:Watch(channel, receive)
     end
-    net.Receive(channel, receive)
+    net.Receive(channel, receiver)
 end
 
 --- Releases only this instance's listener on reload. Shared. Returns nothing.
 function MODULE:Shutdown()
-    if channel and net.Receivers[channel:lower()] == receive then net.Receivers[channel:lower()] = nil end
+    if channel and net.Receivers[channel:lower()] == receiver then net.Receivers[channel:lower()] = nil end
 end
