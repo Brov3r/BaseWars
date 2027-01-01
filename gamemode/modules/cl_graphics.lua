@@ -3,7 +3,7 @@
 ---@field Minimum integer # Minimum manually selectable view distance in Source units.
 ---@field AllowFog boolean # Whether this map allows custom fog and a shorter clipping distance.
 ---@field Profile integer # Index of the matching configured profile, or zero for custom settings.
----@field InterfaceProfile integer # Matching 3D label preset, or zero for manual settings.
+---@field InterfaceProfile integer # Matching 3D interface preset, or zero for manual settings.
 ---@field Revision integer # Increments when preferences change to invalidate cached label layouts.
 --- The loader supplies MODULE in this file's private environment.
 ---@diagnostic disable-next-line: undefined-global
@@ -31,6 +31,8 @@ end
 local function normalizeInterface(row)
     row.NameRange = math.Clamp(row.NameRange, 0, math.max(0, BW.Config.NameTag.MaxDist))
     row.InfoRange = math.Clamp(row.InfoRange, 0, math.max(0, BW.Config.EntityInfo.MaxDist))
+    -- Preset defaults bypass the convar limits and directly control the number of halo passes.
+    row.EntityHalo = math.Clamp(row.EntityHalo, 0, 2)
 end
 
 local function matches(preset)
@@ -71,7 +73,7 @@ end
 
 --- Applies a named preset as one change, with the original profile clearing all overrides. Client only. Returns nothing.
 ---@param index integer # One-based profile index from the graphics menu.
----@param interfaceOnly? boolean # True to change only 3D labels, preserving the world and effects preferences.
+---@param interfaceOnly? boolean # True to change only 3D labels and entity outlines, preserving world settings.
 function MODULE:ApplyProfile(index, interfaceOnly)
     local preset = cfg.Profiles[index]
     local labels = cfg.Interface.Profiles[index]

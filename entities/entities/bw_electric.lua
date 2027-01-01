@@ -3,11 +3,16 @@ if SERVER then
 end
 
 ---@class BWElectric : BWBaseEntity # Common power settings and local storage for electrical equipment.
----@field PowerUsage integer # Watts required to run a consumer. Leave at zero for generators.
+---@field PowerUsage integer # Base wattage before upgrades. Leave at zero for generators.
 ---@field PowerOutput integer # Rated generator output in watts. Leave at zero for consumers.
----@field PowerRadius number # Generator reach in Source units. Zero disables supply.
+---@field PowerRadius number # Base generator reach in Source units before upgrades. Zero disables supply.
+---@field BasePrice? integer|string # Catalog price in currency units, absent on devices without upgrades.
+---@field Dispenser? string # Public use action for supply stations, absent on other equipment.
 ---@field EnergyCapacity integer # Maximum stored joules. Storage starts empty and zero disables it.
----@field ChargeRate integer # Joules restored each second on full external power. Zero disables charging.
+---@field ChargeRate integer # Base joules stored per grid transfer. Zero disables charging.
+---@field extraCharge? number # Spare watts allocated to faster charging on the server, zero when disconnected.
+---@field chargeRemainder? number # Fraction of a joule carried between server ticks until the battery fills.
+---@field GetActionCost? fun(self: BWElectric): integer # Devices that spend their own charge per action return the required joules here. Others discharge each second.
 ---@field SparkInterval integer # Whole seconds between powered discharges in water. Zero disables discharges.
 ---@field SparkDamage number # Base shock damage per nearby player per discharge. Zero leaves only sound and sparks.
 ---@field SparkRadius number # Shock range in Source units from the spark. Zero disables player damage.
@@ -43,19 +48,67 @@ function ENT:SetupDataTables()
     self:NetworkVar("Int", 0, "StoredEnergy")
 end
 
+--- Reads the installed level, including purchases made before the first upgrade. Shared.
+---@return integer level # One-based index into the configured equipment levels.
+function ENT:GetUpgradeLevel()
+    return math.Clamp(self:GetNWInt("bw_UpgradeLevel", 1), 1, #BW.Config.Equipment.Levels)
+end
+
+--- Quotes the next upgrade from the base price without compounding previous charges. Shared.
+---@return integer|string? cost # Whole currency units, or nil at maximum level or without a valid price.
+function ENT:GetUpgradeCost()
+    local step = BW.Config.Equipment.Levels[self:GetUpgradeLevel() + 1]
+    local big = BW.Loader.Modules.bigint
+    --- The same exact price arithmetic runs on the HUD and in the purchase command.
+    ---@cast big BWBigInt, +nil
+    if not step or not big then return end
+    local price = big.Normalize(self:GetNWString("bw_PaidPrice", "")) or big.Normalize(self.BasePrice)
+    if not price or big.Compare(price, 0) <= 0 then return end
+    local cost = big.Percent(price, step.Cost)
+    if cost and big.Compare(cost, 0) > 0 then return cost end
+end
+
+--- Reads the demand used for grid allocation and the equipment label. Shared.
+---@return integer watts # Current draw in watts, zero for generators and passive devices.
+function ENT:GetPowerUsage()
+    return self.PowerUsage
+end
+
+--- Applies the installed output upgrade to the generator's rated capacity. Shared.
+---@return integer watts # Maximum simultaneous load in whole watts, zero for consumers.
+function ENT:GetPowerOutput()
+    local step = BW.Config.Equipment.Levels[self:GetUpgradeLevel()]
+    return math.max(0, math.floor(self.PowerOutput * step.Output / 100 + 0.5) - self:GetNWInt("bw_Leech", 0))
+end
+
+--- Scale the original generator reach independently of output and previous upgrades. Shared.
+---@return integer radius # Current supply radius in whole Source units, zero for consumers.
+function ENT:GetPowerRadius()
+    local step = BW.Config.Equipment.Levels[self:GetUpgradeLevel()]
+    return math.floor(self.PowerRadius * step.Radius / 100 + 0.5)
+end
+
+local function disabled(ent)
+    if ent:GetNWBool("bw_Offline", false) then return "Idle" end
+    local now = CurTime()
+    if ent:GetNWBool("bw_Failsafe", false) or ent:GetNWFloat("bw_EMP", 0) > now
+        or ent:GetNWFloat("bw_BombEMP", 0) > now then return "Waiting" end
+end
+
 --- Resolves the operating state from the supply and local reserve. Shared.
 ---@return string state # Idle for unconfigured equipment, otherwise Generator, Powered, Battery or Waiting.
 function ENT:GetPowerState()
-    if self:GetNWBool("bw_Failsafe", false) or self:GetNWFloat("bw_EMP", 0) > CurTime() then return "Waiting" end
+    local stopped = disabled(self)
+    if stopped then return stopped end
     if self.PowerUsage <= 0 then return self.PowerOutput > 0 and "Generator" or "Idle" end
     if self:GetExternalPower() then return "Powered" end
     if self:GetNWFloat("bw_Reserve", 0) > CurTime() then return "Battery" end
-    -- One second of work costs the full rated draw, even with partial external supply.
-    if self.EnergyCapacity >= self.PowerUsage and self:GetStoredEnergy() >= self.PowerUsage then return "Battery" end
+    local required = self.GetActionCost and self:GetActionCost() or self:GetPowerUsage()
+    if self.EnergyCapacity >= required and self:GetStoredEnergy() >= required then return "Battery" end
     return "Waiting"
 end
 
---- Checks whether the device can perform a full second of work. Shared.
+--- Checks whether the device has power. Metered actions still require enough charge. Shared.
 ---@return boolean powered # False for an unconfigured device or a consumer waiting for power.
 function ENT:IsPowered()
     local state = self:GetPowerState()
@@ -73,17 +126,28 @@ ENT.BlastRadius = 150
 ---@type BWBaseEntity # Bind the actual parent even when a generator or consumer inherits this Think method.
 local base = baseclass.Get(ENT.Base)
 
+--- Checks the consumer conditions shared by all standard generators. Server only.
+---@return boolean eligible # True when this live device can accept grid power before testing distance.
+function ENT:CanReceivePower()
+    return self.PowerUsage > 0 and self:Health() > 0 and not self:IsMarkedForDeletion() and not disabled(self)
+end
+
 --- Checks a candidate without reserving any watts. Override to restrict access by owner. Server only.
 ---@param other Entity # Potential consumer, independent of use and touch permissions.
----@return boolean eligible # True for a live consumer within this generator's configured radius.
-function ENT:CanSupplyPower(other)
+---@param radius? number # Upgraded radius in Source units cached by the grid for this pass. Defaults to the current radius.
+---@return boolean eligible # True for a live consumer within this generator's upgraded radius.
+function ENT:CanSupplyPower(other, radius)
     if not self:IsPowered() then return false end
     if self.PowerOutput <= 0 or self.PowerRadius <= 0 or self:Health() <= 0 or self:IsMarkedForDeletion() then return false end
-    if not IsValid(other) or other == self or other:IsMarkedForDeletion() then return false end
+    if not IsValid(other) or other == self then return false end
     --- Only electrical objects carry a power demand.
     ---@cast other BWElectric
-    if not other.IsBWElectric or other.PowerUsage <= 0 or other:Health() <= 0 then return false end
-    return self:GetPos():DistToSqr(other:GetPos()) <= self.PowerRadius * self.PowerRadius
+    if not other.IsBWElectric then return false end
+    -- Existing devices may still have the previous base during Auto Refresh.
+    local accepts = other.CanReceivePower or ENT.CanReceivePower
+    if not accepts(other) then return false end
+    radius = radius or self:GetPowerRadius()
+    return self:GetPos():DistToSqr(other:GetPos()) <= radius * radius
 end
 
 local function notifyChange(ent, previous)
@@ -92,19 +156,41 @@ local function notifyChange(ent, previous)
     if state ~= previous then ent:OnPowerChanged(state, previous) end
 end
 
---- Replaces the current allocation. Partial supply neither runs the device nor charges it. Server only. Returns nothing.
----@param watts number # Total allocated watts until the next change. Pass zero on disconnection.
+local function chargeBattery(ent)
+    local energy = ent:GetStoredEnergy()
+    if energy >= ent.EnergyCapacity then return end
+
+    -- The grid already controls the transfer frequency. Keep partial bonus joules between transfers.
+    local charge = ent.ChargeRate + ent.extraCharge + (ent.chargeRemainder or 0)
+    local whole = math.floor(charge)
+    local remaining = math.min(energy + whole, ent.EnergyCapacity)
+    ent.chargeRemainder = remaining < ent.EnergyCapacity and charge - whole or 0
+    if remaining == energy then return end
+    ent:SetStoredEnergy(remaining)
+
+    -- Wake a depleted turret as soon as it can afford another shot.
+    if ent.GetActionCost then
+        local cost = ent:GetActionCost()
+        if energy < cost and remaining >= cost then ent:NextThink(CurTime()) end
+    end
+end
+
+--- Applies one grid transfer. Partial supply neither runs the device nor charges it. Server only. Returns nothing.
+---@param watts number # Total allocation including any extra charging watts. Pass zero on disconnection.
 function ENT:SetPowerInput(watts)
     if self.PowerUsage <= 0 or self:Health() <= 0 or self:IsMarkedForDeletion() then return end
-    local supplied = watts >= self.PowerUsage
-    if supplied == self:GetExternalPower() then return end
+    local demand = self:GetPowerUsage()
+    local supplied = watts >= demand
+    local previous = supplied ~= self:GetExternalPower() and self:GetPowerState()
+    self.extraCharge = math.max(0, watts - demand)
+    if supplied and self.EnergyCapacity > 0 and self.ChargeRate > 0 then chargeBattery(self) end
+    if not previous then return end
 
-    local previous = self:GetPowerState()
     self:SetExternalPower(supplied)
     local skills = BW.Loader.Modules.skillbuild
     --- The emergency reserve is optional while the skill module reloads.
     ---@cast skills BWSkillBuild, +nil
-    if not supplied and skills then skills:PowerLost(self) end
+    if not supplied and skills and not self:GetNWBool("bw_Offline", false) then skills:PowerLost(self) end
     notifyChange(self, previous)
 end
 
@@ -204,7 +290,7 @@ local function spark(ent)
     end
 end
 
---- Shares the parent's one-second water check with charging and work. Server only.
+--- Keeps work and passive discharge on the parent's one-second water check. Server only.
 ---@return boolean scheduled # True preserves the next check scheduled by bw_base.
 function ENT:Think()
     local scheduled = base.Think(self)
@@ -221,12 +307,11 @@ function ENT:Think()
         self:OnPoweredTick()
         if not IsValid(self) or self:IsMarkedForDeletion() then return scheduled end
     end
-    if self.PowerUsage <= 0 or self.EnergyCapacity <= 0 then return scheduled end
-    if not supplied and self:GetNWFloat("bw_Reserve", 0) > CurTime() then return scheduled end
+    if supplied or self.PowerUsage <= 0 or self.EnergyCapacity <= 0 then return scheduled end
+    if self.GetActionCost or self:GetNWFloat("bw_Reserve", 0) > CurTime() then return scheduled end
 
     local energy = self:GetStoredEnergy()
-    local change = supplied and self.ChargeRate or -self.PowerUsage
-    local remaining = math.Clamp(energy + change, 0, self.EnergyCapacity)
+    local remaining = math.max(energy - self:GetPowerUsage(), 0)
     if remaining == energy then return scheduled end
 
     local previous = self:GetPowerState()

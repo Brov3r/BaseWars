@@ -18,7 +18,7 @@ local sounds = Material("icon16/sound_mute.png", "smooth")
 local tick = Material("icon16/tick.png", "smooth")
 local left = { "Mode", "Distance", "Start", "Shadows" }
 local right = { "Cosmetics", "Blur", "Halo", "Effects" }
-local visibility = { "NameRange", "InfoRange", "Extras", "Density" }
+local visibility = { "NameRange", "InfoRange", "EntityHalo", "Extras", "Density" }
 local appearance = { "Outline", "Icons", "Motion", "Rate" }
 local tags = Material("icon16/group.png", "smooth")
 local textIcon = Material("icon16/textfield.png", "smooth")
@@ -73,6 +73,7 @@ end
 
 local function available(p, key)
     if key == "Mode" then return p.Settings.AllowFog end
+    if key == "EntityHalo" then return BW.Config.EntityHalo.Enabled and BW.Config.EntityHalo.MaxDist > 0 end
     if key == "Start" or key == "Distance" then return p.Settings.Values.Mode ~= 0 end
     return true
 end
@@ -156,11 +157,13 @@ end
 
 local function controls(p, keys, x)
     local cfg, width = BW.Config.Graphics, p.Column - 28
-    local height = math.min(37, p.RowHeight * 0.46)
+    local rowHeight = p.RowsHeight / #keys
+    local height = math.min(37, rowHeight * 0.46)
     for i, key in ipairs(keys) do
-        local y = p.Top + 35 + (i - 0.5) * p.RowHeight + 12 - height / 2
+        local y = p.Top + 35 + (i - 0.5) * rowHeight + math.min(12, rowHeight * 0.21) - height / 2
         local choices, help = p.Text.Choices[key], p.Text.Help[key]
         if key == "Halo" then help = string.Interpolate(help, { near = cfg.NearHalo }) end
+        if key == "EntityHalo" then help = string.Interpolate(help, { range = BW.Config.EntityHalo.MaxDist }) end
         if key == "Shadows" then help = string.Interpolate(help, { medium = cfg.MediumShadows, near = cfg.NearShadows }) end
         if choices then
             local span = (width + 3) / #choices
@@ -186,7 +189,7 @@ function PANEL:Activate(window)
     local width, height = self:GetWide() / s, self:GetTall() / s
     self.Tile = math.Clamp(height * 0.11, 54, 80)
     self.Column, self.Top = (width - 48) / 2, 66 + self.Tile
-    self.RowHeight = (height - self.Top - 100) / 4
+    self.RowsHeight = height - self.Top - 100
     self.Readouts, self.Units = {}, {}
     local span = (width - 28) / #self.PageText.Profiles
     for i = 1, #self.PageText.Profiles do preset(self, i, 18 + (i - 1) * span, span - 8) end
@@ -210,13 +213,14 @@ end
 local function column(p, keys, x, material, label)
     local s, f, c, t = p.Scale, p.Fonts, p.Colors, p.Text
     local width, top = p.Column * s, p.Top * s
-    ui.Rect(c.Toolbar, x, top, width, (35 + 4 * p.RowHeight) * s)
+    local rowHeight = p.RowsHeight / #keys
+    ui.Rect(c.Toolbar, x, top, width, (35 + p.RowsHeight) * s)
     ui.Rect(c.Header, x, top, width, 35 * s)
     ui.Icon(material, x + 14 * s, top + 18 * s, 16 * s)
     ui.Caption(label, f.ButtonSmall, x + 38 * s, top + 18 * s, c.Accent)
     for i, key in ipairs(keys) do
-        local y = top + (35 + (i - 1) * p.RowHeight) * s
-        local cy = y + (p.RowHeight / 2 - math.min(37, p.RowHeight * 0.46) / 2 - 2) * s
+        local y = top + (35 + (i - 1) * rowHeight) * s
+        local cy = y + (rowHeight / 2 - math.min(37, rowHeight * 0.46) / 2 - 2) * s
         if i > 1 then ui.Rect(c.RowBorder, x + 14 * s, y, width - 28 * s, 1) end
         local enabled = available(p, key)
         ui.Caption(t.Fields[key], f.Small, x + 14 * s, cy, enabled and BW.Config.Palette.White or c.Muted)
