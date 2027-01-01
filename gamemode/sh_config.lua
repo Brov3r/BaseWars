@@ -507,6 +507,107 @@ BW.Config = {
             Settings = "Settings"
         },
 
+        --- Labels and purchase feedback for the two F4 cosmetic pages.
+        Cosmetics = {
+            Category = "Cosmetics", Shop = "Shop", Inventory = "Inventory",
+            Catalog = "Collection", Owned = "Owned", Equipped = "Equipped",
+            Filter = "{name} · {count}", Price = "Price", LowFirst = "Lowest price first", HighFirst = "Highest price first",
+            --- Filter both the catalog and inventory by the visual type and body slot.
+            Categories = { all = "All", hats = "Hats", accessories = "Accessories", trails = "Trails", models = "Models" },
+            --- Guide one Workshop purchase from a link to a specific player model and its permanent receipt.
+            Workshop = {
+                Card = "Custom model", Source = "Steam Workshop", Link = "Enter Workshop link",
+                Prompt = "Paste a Workshop item link or ID. You can try on the model before paying {coins}.",
+                Check = "Check models", Checking = "Checking Workshop…", Preview = "Loading model…",
+                Hint = "Buy one player model from a Workshop item. Each model is purchased separately.",
+                Label = "Workshop #{id}", Details = "Workshop #{id} · {path}",
+                Number = "{index} / {count}", Previous = "Previous model", Next = "Next model",
+                Confirm = "Buy this model for {coins}?\nWorkshop #{id}\n{path}\nOnly this model will be added to your inventory.",
+                Title = "Buy player model", Buy = "Buy model", Cancel = "Cancel",
+                Bought = "Model added to your inventory.", Retry = "Retry preview"
+            },
+            Balance = "{amount} coins", Single = "{amount} coin",
+            Preview = "Fitting room", Current = "Your outfit", Rotate = "LMB rotate · RMB pan · Wheel zoom",
+            TryOn = "Select an item to try it on", Reset = "Reset camera and show current outfit",
+            Buy = "Buy for {coins}", Equip = "Equip", Unequip = "Unequip",
+            Full = "Slot full · remove an item (3/3)", Adjust = "Adjust fit", Saved = "Fit saved.",
+            --- Label transforms, trail settings and the RGB picker in the fitting room.
+            Fit = {
+                Position = "Position & size", Rotation = "Rotation", Distance = "{value} units", Angle = "{value}°",
+                Percent = "{value}%", Width = "Width",
+                TrailPosition = "Position", Trail = "Trail", LifetimeValue = "{value}% · {seconds}s",
+                LengthHint = "How far the trail extends while you move.",
+                LifetimeHint = "How long the trail takes to disappear after you stop.",
+                Color = "Color", ResetColor = "Reset color", Back = "Back to fit",
+                ResetParameter = "Reset {parameter} to default",
+                Hex = "#{hex}", DefaultHex = "Default · #{hex}",
+                Save = "Save fit", Reset = "Reset fit", Cancel = "Cancel", Less = "−", More = "+",
+                --- Match the saved fields. The RGB picker handles field 8 separately.
+                Axes = { "X", "Y", "Z", "Pitch", "Yaw", "Roll", "Size", [9] = "Length", [10] = "Lifetime" }
+            },
+            Missing = "Short by {coins}", Bought = "{item} added to inventory.",
+            Empty = "Your inventory is empty", Browse = "Browse shop", NoItems = "No items available",
+            Loading = "Loading inventory…", Pending = "Saving…", Retry = "Retry",
+            Changed = "This item has changed. Reopen the shop.", Wait = "Please wait a moment.",
+            Unavailable = "Cosmetics are unavailable. Try again shortly.",
+            Failed = "Could not save your changes.", Timeout = "No response. Reload your inventory.",
+            State = "You must be alive and out of jail to change your outfit or trade items.",
+            NotOwned = "You do not own this item.", Duplicate = "You already own this item.",
+            Funds = "You do not have enough coins.",
+            ItemHint = "{item} · {id}", Recipient = "Choose one other online player by exact name or #UserID.",
+            Amount = "Enter a positive whole number of coins.", RemoveFirst = "Unequip this item before gifting or selling it.",
+            RecipientOwns = "That player already owns this item.",
+            CoinsSent = "You sent {coins} to {player}.", CoinsReceived = "{player} sent you {coins}.",
+            GiftSent = "You gave {item} to {player}.", GiftReceived = "{player} gave you {item}.",
+            GiftBought = "You spent {coins} to send {item} to {player}.",
+            --- Confirm the payout before selling an unequipped item back to the shop.
+            Sale = {
+                Hint = "RMB · Sell or gift", Offer = "Sell for {coins}", Title = "Sell item",
+                Prompt = "Sell {item} back to the shop for {coins}?\nThe item will leave your inventory.",
+                Confirm = "Sell", Cancel = "Cancel", Sold = "Sold {item} for {coins}."
+            },
+            --- Guide the sender from the F4 balance through amount entry and final confirmation.
+            Transfer = {
+                Title = "Send coins", Choose = "Send coins to…", Next = "Review transfer",
+                Amount = "How many coins do you want to send to {player}?\nYou have {balance}.",
+                Retry = "{error}\n\n{prompt}",
+                Confirm = "Send {coins} to {player}?\nYour remaining balance will be {balance}.",
+                Send = "Send coins", Cancel = "Cancel"
+            },
+            --- Identify the online recipient and confirm a permanent transfer from either F4 tab.
+            Gift = {
+                Hint = "RMB · Gift", Choose = "Gift {item} to…", Player = "{name} (#{id})",
+                BuyHint = "RMB · Buy gift", Buy = "Buy as a gift · {coins}", Own = "Give my copy",
+                BuyPrompt = "Buy {item} for {player}?\nYou will pay {coins}. Your own inventory will stay unchanged.",
+                BuyTitle = "Buy as a gift", BuySend = "Buy and send",
+                Empty = "No other players available", Gone = "This player is no longer available.",
+                Title = "Gift item", Prompt = "Give {item} to {player}?\nThis permanently transfers ownership.",
+                Send = "Send gift", Cancel = "Cancel"
+            },
+
+            --- Use the same keys as Cosmetics.Slots for the location shown on each card.
+            Slots = {
+                head = "Head", face = "Face", chest = "Chest", back = "Back", waist = "Waist", trail = "Trail",
+                left_shoulder = "Left shoulder", right_shoulder = "Right shoulder", left_hand = "Left hand",
+                right_hand = "Right hand", left_foot = "Left foot", right_foot = "Right foot"
+            },
+
+            --- Match each shop item ID to a name that can be translated without changing ownership.
+            Items = {
+                top_hat = "Top Hat", graduation_cap = "Graduate", chef_hat = "Master Chef",
+                traffic_cone = "Road Crew", bucket_helm = "Tin Helmet", lamp_hat = "Lampshade",
+                donut_hat = "Glazed Donut", melon_hat = "Melon Crown", cactus_hat = "Prickly",
+                patrol_helmet = "Patrol Helmet",
+                hula_doll = "Hula Dancer", field_radio = "Field Radio", power_cell = "Power Cell",
+                chest_camera = "Press Pass", clock_medallion = "Timekeeper", balloon_dog = "Balloon Dog",
+                shoulder_crow = "Lookout", case_pack = "Courier", saw_pack = "Sawblade", star_pack = "Gold Star",
+                plasma_trail = "Plasma", laser_trail = "Hot Wire", electric_trail = "Voltage",
+                smoke_trail = "Afterglow", love_trail = "Heartbeat", mint_trail = "Mint Rush",
+                comic_trail = "LOL", comet_trail = "Comet", crystal_trail = "Ice Shards",
+                citadel_trail = "Citadel"
+            }
+        },
+
         --- F4 skill navigation, rank details and private purchase feedback.
         Skills = {
             Title = "Skills", Level = "Level {level}", Available = "Available", Spent = "Spent",
@@ -1450,6 +1551,224 @@ BW.Config = {
             officer = { Invite = true, Kick = true },
             --- Ordinary members have no recruitment privileges by default.
             member = { Invite = false, Kick = false }
+        }
+    },
+
+    --- Stores up to three distinct cosmetics per player and slot. Disabling cosmetics, a slot or an item
+    --- hides the selection without deleting it. Keep IDs stable across edits and restarts.
+    Cosmetics = {
+        Enabled = true,
+        MaxDist = 1500, -- Client draw distance in Source units. Zero hides all cosmetics.
+
+        --- Limit player adjustments relative to the configured default on each local axis.
+        --- Position uses quarter units up to +/-30, rotation uses whole degrees from 0 to 360.
+        --- Size is a whole percentage of the model's Scale or the trail's Width.
+        --- Length scales the path retained in motion. Lifetime scales the fade time once stopped.
+        --- Each percentage pair uses 1 <= Min <= 100 <= Max <= 255. Set both to 100 to lock that slider.
+        Fit = {
+            OffsetLimit = 30, RotationLimit = 360, SizeMin = 50, SizeMax = 150,
+            LengthMin = 50, LengthMax = 200, LifetimeMin = 50, LifetimeMax = 150
+        },
+
+        --- Disable the F4 shop, inventory and coin payouts without disturbing existing purchases or outfits.
+        Shop = {
+            Enabled = true,
+            Message = "bw_CosmeticShop", -- Private requests and replies for the active F4 page.
+            ModelPrice = 2000, -- Coins per individual Workshop model. The same card can be used again.
+            --- Return a whole percentage of the current catalog price, rounded down to whole coins.
+            --- Set a role to 0 to disable resale. Unlisted roles use the user rate. Maximum is 100.
+            SellPercent = { user = 50, vip = 50, moderator = 50, admin = 50, superadmin = 50 }
+        },
+
+        --- Add a lowercase slot ID here to support another body point without changing SQLite.
+        --- Use Origin for a stable point at the player's feet, oriented by yaw only.
+        --- Otherwise use Attachment first if present, then Bone as a fallback. Missing anchors hide the slot.
+        --- Optional Offset (Vector in Source units) and Angles (Angle in degrees) are anchor-local.
+        Slots = {
+            --- Follow head movement independently of the face slot.
+            head = { Enabled = true, Bone = "ValveBiped.Bip01_Head1" },
+            --- Prefer the model's eye alignment when available.
+            face = { Enabled = true, Attachment = "eyes", Bone = "ValveBiped.Bip01_Head1" },
+            --- Anchor front accessories to the upper torso.
+            chest = { Enabled = true, Bone = "ValveBiped.Bip01_Spine2" },
+            --- Allow a separate selection on the back of the torso.
+            back = { Enabled = true, Bone = "ValveBiped.Bip01_Spine2" },
+            --- Follow the left shoulder without inheriting elbow motion.
+            left_shoulder = { Enabled = true, Bone = "ValveBiped.Bip01_L_Clavicle" },
+            --- Follow the right shoulder independently of the left.
+            right_shoulder = { Enabled = true, Bone = "ValveBiped.Bip01_R_Clavicle" },
+            --- Track the animated left hand.
+            left_hand = { Enabled = true, Bone = "ValveBiped.Bip01_L_Hand" },
+            --- Track the animated right hand.
+            right_hand = { Enabled = true, Bone = "ValveBiped.Bip01_R_Hand" },
+            --- Keep waist accessories aligned with the hips.
+            waist = { Enabled = true, Bone = "ValveBiped.Bip01_Pelvis" },
+            --- Start between the feet, just above the floor so footsteps never swing the ribbon sideways.
+            trail = { Enabled = true, Origin = true, Offset = Vector(0, 0, 3) },
+            --- Follow the left foot through the walk cycle.
+            left_foot = { Enabled = true, Bone = "ValveBiped.Bip01_L_Foot" },
+            --- Follow the right foot through the walk cycle.
+            right_foot = { Enabled = true, Bone = "ValveBiped.Bip01_R_Foot" }
+        },
+
+        --- Map stable item IDs to visual definitions. IDs use lowercase letters, digits, _ or - (1-64 bytes).
+        --- Each definition requires Slot and exactly one of Model (model path) or Trail (material path).
+        --- Optional Offset and Angles are relative to the slot. Enabled defaults to true.
+        --- Models accept Scale (default 1). Trails accept Width (8 units), Lifetime (0.5 seconds)
+        --- and Color (a Palette key, default White). Any slot can carry either visual type.
+        --- A personal RGB tint multiplies the model texture or replaces the trail RGB. Reset restores
+        --- the original texture or current palette color. Players cannot change opacity.
+        --- Server modules depend on "cosmetics" and call Equip(ply, itemID) after checking ownership.
+        --- GetLayer(ply, itemID) returns the occupied or first free key (head, head:2 or head:3).
+        --- Use Unequip(ply, key) to clear a selection and GetEquipped(ply, key) to read it.
+        --- To sell a custom model or trail, copy a definition under a unique ID, set a positive
+        --- whole Price in coins and add its name to Text.Cosmetics.Items. Omit Price for non-shop items.
+        --- Trails group together, head models appear under Hats and other models under Accessories.
+        --- Addon assets use the same paths as built-in content. Mount the addon for all players first.
+        Items = {
+            --- Example addon hat. Add custom_hat to Text.Cosmetics.Items before enabling the listing.
+            -- custom_hat = {
+            --     Price = 400, Slot = "head", Model = "models/my_addon/hat.mdl",
+            --     Offset = Vector(5, 0, 0), Angles = Angle(90, 0, 0), Scale = 0.9
+            -- },
+            --- Example trail. Add custom_trail to Text.Cosmetics.Items and use a mounted beam material.
+            -- custom_trail = {
+            --     Price = 600, Slot = "trail", Trail = "my_addon/ribbon",
+            --     Offset = Vector(0, 0, -2), Width = 8, Lifetime = 0.6, Color = "Cyan"
+            -- },
+
+            --- Fit the hat to the head bone of your player model using the local offset and rotation.
+            top_hat = {
+                Enabled = true, Price = 320, Slot = "head",
+                Model = "models/player/items/humans/top_hat.mdl",
+                Offset = Vector(-0.78, -1.46, 0), -- Local X, Y and Z in Source units.
+                Angles = Angle(90, 10, 0),        -- Pitch, yaw and roll in degrees.
+                Scale = 1                         -- 1 keeps the original size.
+            },
+            --- Use the same human head alignment as the top hat.
+            graduation_cap = {
+                Price = 450, Slot = "head", Model = "models/player/items/humans/graduation_cap.mdl",
+                Offset = Vector(-0.78, -1.46, 0), Angles = Angle(90, 10, 0)
+            },
+            --- Lift the brim above the hairline.
+            chef_hat = {
+                Price = 525, Slot = "head", Model = "models/chefhat.mdl",
+                Offset = Vector(5, -0.5, 0), Angles = Angle(90, 10, 0)
+            },
+            --- Scale the prop down to the width of a hat.
+            traffic_cone = {
+                Price = 275, Slot = "head", Model = "models/props_junk/trafficcone001a.mdl",
+                Offset = Vector(12, 0.6, 0), Angles = Angle(90, 10, 0), Scale = 0.55
+            },
+            --- Invert the bucket so the open rim rests above the eyes.
+            bucket_helm = {
+                Price = 300, Slot = "head", Model = "models/props_junk/metalbucket01a.mdl",
+                Offset = Vector(8.5, 0.5, 0), Angles = Angle(90, 10, 180), Scale = 0.63
+            },
+            --- Keep the wider edge of the shade at the hairline.
+            lamp_hat = {
+                Price = 400, Slot = "head", Model = "models/props_c17/lampshade001a.mdl",
+                Offset = Vector(9, 0.6, 0), Angles = Angle(90, 10, 0), Scale = 0.8
+            },
+            --- Center the ring horizontally on the crown.
+            donut_hat = {
+                Price = 575, Slot = "head", Model = "models/noesis/donut.mdl",
+                Offset = Vector(8, 0.4, 0), Angles = Angle(90, 10, 0), Scale = 0.68
+            },
+            --- Sink the lower curve just into the top of the hair.
+            melon_hat = {
+                Price = 700, Slot = "head", Model = "models/props_junk/watermelon01.mdl",
+                Offset = Vector(10.5, 0.9, 0), Angles = Angle(90, 10, 0), Scale = 0.72
+            },
+            --- Keep the pot upright relative to the reference head pose.
+            cactus_hat = {
+                Price = 900, Slot = "head", Model = "models/props_lab/cactus.mdl",
+                Offset = Vector(10, 0.9, 0), Angles = Angle(90, 10, 0), Scale = 0.75
+            },
+            --- Align the helmet opening with the face and leave room for the ears.
+            patrol_helmet = {
+                Price = 1150, Slot = "head", Model = "models/barneyhelmet.mdl",
+                Offset = Vector(2.6, -0.5, 0), Angles = Angle(0, -80, -90), Scale = 1.08
+            },
+
+            --- Clip the cell vertically to the left side of the belt.
+            power_cell = {
+                Price = 300, Slot = "waist", Model = "models/items/battery.mdl",
+                Offset = Vector(6.7, -3, 2), Angles = Angle(-90, 0, -90), Scale = 0.62
+            },
+            --- Mount the camera at the front of the upper torso.
+            chest_camera = {
+                Price = 425, Slot = "chest", Model = "models/maxofs2d/camera.mdl",
+                Offset = Vector(0, 6.5, 0), Angles = Angle(90, 0, 0), Scale = 0.75
+            },
+            --- Face the dial outward like a pendant.
+            clock_medallion = {
+                Price = 500, Slot = "chest", Model = "models/props_c17/clock01.mdl",
+                Offset = Vector(3, 5, 0), Angles = Angle(90, 90, 0), Scale = 0.43
+            },
+            --- Balance the small balloon animal on the outer left shoulder.
+            balloon_dog = {
+                Price = 600, Slot = "left_shoulder", Model = "models/balloons/balloon_dog.mdl",
+                Offset = Vector(5.5, 2.3, 0), Angles = Angle(-90, -74, 0), Scale = 0.38
+            },
+            --- Seat the doll on the left shoulder near the end of the clavicle.
+            hula_doll = {
+                Price = 650, Slot = "left_shoulder", Model = "models/props_lab/huladoll.mdl",
+                Offset = Vector(5, 2, 0), Angles = Angle(0, 16, -90), Scale = 1.3
+            },
+            --- Perch the bird on the opposite shoulder from the doll.
+            shoulder_crow = {
+                Price = 800, Slot = "right_shoulder", Model = "models/crow.mdl",
+                Offset = Vector(5.5, 2.4, 0), Angles = Angle(90, 106, 0), Scale = 0.55
+            },
+            --- Strap the broad side of the case against the back.
+            case_pack = {
+                Price = 700, Slot = "back", Model = "models/props_c17/briefcase001a.mdl",
+                Offset = Vector(0, -7, 0), Angles = Angle(90, 0, 0), Scale = 0.82
+            },
+            --- Keep the blade parallel to the back as a flat decoration.
+            saw_pack = {
+                Price = 950, Slot = "back", Model = "models/props_junk/sawblade001a.mdl",
+                Offset = Vector(1, -5.8, 0), Angles = Angle(90, -90, 0), Scale = 0.56
+            },
+            --- Turn the radio face outward on the upper back.
+            field_radio = {
+                Price = 1000, Slot = "back", Model = "models/props_lab/citizenradio.mdl",
+                Offset = Vector(-3, 0, -7), Angles = Angle(90, 0, 0), Scale = 0.48
+            },
+            --- Lower the anchor to center the star between the shoulder blades.
+            star_pack = {
+                Price = 1300, Slot = "back", Model = "models/balloons/balloon_star.mdl",
+                Offset = Vector(-3, -6.5, 0), Angles = Angle(0, -89, -90), Scale = 0.58
+            },
+
+            --- Move the trail origin relative to the feet and tune how quickly the tail fades.
+            plasma_trail = {
+                Enabled = true, Price = 300, Slot = "trail",
+                Trail = "trails/plasma", -- Material path without materials/ or .vmt.
+                Offset = Vector(0, 0, 0),
+                Width = 10,              -- Starting width in Source units.
+                Lifetime = 1.15,         -- Base seconds for both moving history and stationary fade at 100%.
+                Color = "Cyan"           -- Key in BW.Config.Palette.
+            },
+            --- Keep the narrow laser close to the runner.
+            laser_trail = { Price = 275, Slot = "trail", Trail = "trails/laser", Width = 6, Lifetime = 0.75, Color = "Red" },
+            --- Tint the electric arcs violet.
+            electric_trail = { Price = 350, Slot = "trail", Trail = "trails/electric", Width = 14, Lifetime = 1.2, Color = "Purple" },
+            --- Leave a long amber smoke ribbon.
+            smoke_trail = { Price = 500, Slot = "trail", Trail = "trails/smoke", Width = 16, Lifetime = 1.65, Color = "Amber" },
+            --- Preserve the heart texture's original colors.
+            love_trail = { Price = 850, Slot = "trail", Trail = "trails/love", Width = 12, Lifetime = 1.5 },
+            --- Give the mint trail a broad silhouette.
+            mint_trail = { Price = 1200, Slot = "trail", Trail = "trails/physbeam", Width = 12, Lifetime = 1.35, Color = "Teal" },
+            --- Preserve the stock printed ribbon's colors.
+            comic_trail = { Price = 320, Slot = "trail", Trail = "trails/lol", Width = 13, Lifetime = 1 },
+            --- Use a narrow warm tracer with a short tail.
+            comet_trail = { Price = 475, Slot = "trail", Trail = "effects/laser_tracer", Width = 9, Lifetime = 0.85, Color = "Orange" },
+            --- Stretch the crystal pattern into a wider blue ribbon.
+            crystal_trail = { Price = 775, Slot = "trail", Trail = "cable/crystal_beam1", Width = 15, Lifetime = 1.3, Color = "Sky" },
+            --- Let the Citadel beam linger behind the runner.
+            citadel_trail = { Price = 1350, Slot = "trail", Trail = "effects/laser_citadel1", Width = 16, Lifetime = 1.8, Color = "Violet" }
         }
     },
 
