@@ -63,7 +63,7 @@ local function playerMenu(ply)
         options:AddOption(text.CopyID, function() SetClipboardText(steam) end):SetIcon("icon16/page_copy.png")
     end
     options:AddOption(text.CopyName, function() SetClipboardText(name) end):SetIcon("icon16/user.png")
-    if LocalPlayer():IsAdmin() then
+    if BW.HasAccess(LocalPlayer(), "props.cleanup", LocalPlayer():IsAdmin()) then
         local admin, item = options:AddSubMenu(text.Admin)
         item:SetIcon("icon16/shield.png")
         admin:AddOption(text.Freeze, function() send(action.Freeze, id) end):SetIcon("icon16/anchor.png")
@@ -127,8 +127,15 @@ local function populate()
     local players = player.GetAll()
     table.sort(players, function(a, b) return a:Nick():lower() < b:Nick():lower() end)
     for _, ply in ipairs(players) do
-        if ply ~= LocalPlayer() or ply:IsAdmin() then addRow(list, ply:Nick(), action.Personal, ply) end
+        if not BW.IsHidden(ply) and (ply ~= LocalPlayer() or BW.HasAccess(ply, "props.cleanup", ply:IsAdmin())) then
+            addRow(list, ply:Nick(), action.Personal, ply)
+        end
     end
+end
+
+--- Updates the open grant list when staff visibility changes. Client only. Returns nothing.
+function MODULE:RefreshRoster()
+    populate()
 end
 
 local function build(panel)
@@ -155,7 +162,7 @@ local function build(panel)
         panel:Help(text.Groups)
         if rules.Groups.GLOBAL == nil then send(action.Snapshot) end
     end
-    if LocalPlayer():IsAdmin() then
+    if BW.HasAccess(LocalPlayer(), "props.cleanup", LocalPlayer():IsAdmin()) then
         panel:ControlHelp(text.AdminHint)
         local cleanup = panel:Button(text.Cleanup)
         cleanup.DoClick = function() confirm() end

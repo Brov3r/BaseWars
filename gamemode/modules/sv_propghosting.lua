@@ -18,7 +18,7 @@ local riders = setmetatable({}, { __mode = "k" })
 local function assembly(ply, root)
     local queue, seen, members = { root }, { [root] = true }, {}
     for _, ent in ipairs(queue) do
-        if rules:IsProp(ent) then
+        if rules:IsProtectedObject(ent) then
             local current = byProp[ent]
             if current and current.holder then return end
             if ent ~= root and ent:IsPlayerHolding() then return end
@@ -53,7 +53,7 @@ end
 local candidate
 local function canPickUp(_, ply, ent)
     candidate = nil
-    if not BW.Config.PropProtection.Enabled or not rules:IsProp(ent) then return end
+    if not BW.Config.PropProtection.Enabled or not rules:IsProtectedObject(ent) then return end
     if byPlayer[ply] or ent:IsPlayerHolding() then return false end
     candidate = assembly(ply, ent)
     if not candidate then return false end
@@ -81,7 +81,7 @@ local function detach(group, ent)
 end
 
 local function pickUp(_, ply, root)
-    if not BW.Config.PropProtection.Enabled or not rules:IsProp(root) then return end
+    if not BW.Config.PropProtection.Enabled or not rules:IsProtectedObject(root) then return end
     local group = candidate
     candidate = nil
     if not group or group.root ~= root or group.holder ~= ply then group = assembly(ply, root) end
@@ -172,7 +172,7 @@ local function canTool(_, _, trace, mode, tool, button)
 end
 
 local function freeze(ent)
-    if not IsValid(ent) then return end
+    if not rules:CanFreeze(ent) then return end
     local phys = ent:GetPhysicsObject()
     if not IsValid(phys) or not phys:IsMotionEnabled() then return end
     -- Discard the throw before freezing so it cannot resume on a later unfreeze.
@@ -205,6 +205,13 @@ local function removed(_, ent)
     if ent == group.root then release(group) end
 end
 
+local function obstructs(group, other)
+    if not other:IsPlayer() then return other:IsSolid() and rules:IsProtectedObject(other) end
+    --- A seated player overlaps their own vehicle by design and must not keep it transparent.
+    ---@cast other Player
+    return other:Alive() and not group.members[other:GetVehicle()]
+end
+
 -- A stationary TraceEntity ignores rotation. Narrow the spatial query with oriented
 -- bounds instead, allowing flush faces but never shrinking the player's movement hull.
 local inset = Vector(0.1, 0.1, 0.1)
@@ -213,15 +220,13 @@ local function blocked(group, ent)
     local pos, angles = ent:GetPos(), ent:GetAngles()
     local mins, maxs = ent:GetCollisionBounds()
     for _, other in ipairs(ents.FindInBox(low, high)) do
-        if IsValid(other) and not group.members[other] then
+        if IsValid(other) and not group.members[other] and obstructs(group, other) then
             local isPlayer = other:IsPlayer()
-            if (isPlayer and other:Alive()) or rules:IsProp(other) then
-                local min, max = other:GetCollisionBounds()
-                if not isPlayer then min, max = min + inset, max - inset end
-                if util.IsOBBIntersectingOBB(pos, angles, mins, maxs,
-                    other:GetPos(), isPlayer and angle_zero or other:GetAngles(), min, max, 0) then
-                    return true
-                end
+            local min, max = other:GetCollisionBounds()
+            if not isPlayer then min, max = min + inset, max - inset end
+            if util.IsOBBIntersectingOBB(pos, angles, mins, maxs,
+                other:GetPos(), isPlayer and angle_zero or other:GetAngles(), min, max, 0) then
+                return true
             end
         end
     end
@@ -298,7 +303,9 @@ function MODULE:Init()
 
     -- Both targeted and double-reload unfreezes bypass the normal Physics Gun pickup safeguards.
     self:Hook("CanPlayerUnfreeze", function(_, _, ent)
-        if byProp[ent] or (BW.Config.PropProtection.Enabled and rules:IsProp(ent)) then return false end
+        if byProp[ent] or (BW.Config.PropProtection.Enabled and rules:IsProtectedObject(ent) and rules:CanFreeze(ent)) then
+            return false
+        end
     end)
 
     -- Other Sandbox controls cannot bypass the wait or put momentum back into a frozen prop.

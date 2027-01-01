@@ -5,7 +5,9 @@ local MODULE = MODULE
 
 MODULE.Name = "Prop Permissions"
 MODULE.Author = "Brov3r"
-MODULE.Dependencies = { "database", "ownership", "propprotection" }
+MODULE.Dependencies = { "database", "ownership", "propprotection", "requeststats" }
+
+local receiver
 
 ---@type BWDatabase # Parameter binding and error logging are handled by the database module.
 local database
@@ -213,11 +215,34 @@ local function administer(ply, op, target)
             end
         end
     end
-    BW.Log.info("[Prop Permissions]", ply, "action", op, "target", target or "disconnected", "props", count)
+    local admin = BW.Loader.Modules.admin
+    local console = admin and ply == admin.Console
+    BW.Log.info("[Prop Permissions]", console and ply:Nick() or ply, "action", op, "target", target or "disconnected", "props", count)
+    local audit = BW.Loader.Modules.adminlogs
+    if audit then
+        local text = BW.Config.Text.Admin
+        audit:Record("props", ply, target, string.Interpolate(op == action.Freeze and text.FrozenProps or text.RemovedProps, { count = count }))
+    end
+    if console then return end
     net.Start(channel)
     net.WriteUInt(op, 4)
     net.WriteUInt(count, 16)
     net.Send(ply)
+end
+
+--- Applies the same prop-only cleanup as Utilities for an authorized command. Server only.
+---@param ply Player|table # Authenticated player or the server console identity.
+---@param name string # Registered command for freeze, removal or disconnected owner cleanup.
+---@param target? Player # Affected owner, absent only for disconnected owner cleanup.
+---@return boolean accepted # False for a protected target or unavailable command.
+function MODULE:ManageProps(ply, name, target)
+    local admin = BW.Loader.Modules.admin
+    if not admin or not admin:Can(ply, "cmd." .. name) or not BW.Config.PropProtection.Enabled then return false end
+    local op = name == "cleanup" and action.Cleanup or name == "freezeprops" and action.Freeze
+        or name == "cleanupprops" and action.Remove
+    if not op or op ~= action.Cleanup and not admin:CanTarget(ply, target) then return false end
+    administer(ply, op, target)
+    return true
 end
 
 local function reject(ply)
@@ -228,38 +253,57 @@ end
 
 -- These are remote list operations. No position or entity index supplied by the client is trusted.
 local function receive(bits, ply)
-    if not BW.Config.PropProtection.Enabled or not IsValid(ply) or not ply:IsPlayer() or ply:IsBot() then return end
+    if not BW.Config.PropProtection.Enabled or not IsValid(ply) or not ply:IsPlayer() or ply:IsBot() then return "denied" end
     local session, now = sessions[ply], RealTime()
-    if not session or not session.key or not ply:Alive() or bits < 4 or now < session.nextEdit then return end
+    if not session or not session.key or not ply:Alive() then return "denied" end
+    if bits < 4 then return "invalid" end
+    if now < session.nextEdit then return "limited" end
     session.nextEdit = now + 0.08
     local op = net.ReadUInt(4)
     if op == action.Snapshot and bits == 4 then
         -- A promotion or client-only reload can make the group rows visible mid-session.
-        if now < session.retry or not rules:CanManageGroups(ply) then return end
+        if now < session.retry then return "limited" end
+        if not rules:CanManageGroups(ply) then return "denied" end
         session.retry = now + 1
         snapshot(ply, session.key, false)
         return
     end
-    if op < action.Personal or op > action.Cleanup then return end
+    if op < action.Personal or op > action.Cleanup then return "invalid" end
+    if BW.IsJailed(ply) then
+        reject(ply)
+        return "denied"
+    end
     local edit = op <= action.DISCONNECTED
-    if not edit and not ply:IsAdmin() then return end
+    if not edit and not BW.HasAccess(ply, "props.cleanup", ply:IsAdmin()) then return "denied" end
     local targeted = op == action.Personal or op == action.Freeze or op == action.Remove
-    if bits ~= 4 + (targeted and 32 or 0) + (edit and 4 or 0) then return end
+    if bits ~= 4 + (targeted and 32 or 0) + (edit and 4 or 0) then return "invalid" end
     local target
     if targeted then
         local id = net.ReadUInt(32)
         target = Player(id)
         if not IsValid(target) or not target:IsPlayer() or target:UserID() ~= id or not ownership:GetKey(target) then
-            return reject(ply)
+            reject(ply)
+            return "denied"
         end
     end
     if edit then
         local column = net.ReadUInt(3)
-        if column >= rules.FlagBits then return end
-        if not change(ply, session.key, op, target, column, net.ReadBool()) then reject(ply) end
+        if column >= rules.FlagBits then return "invalid" end
+        if not change(ply, session.key, op, target, column, net.ReadBool()) then
+            reject(ply)
+            return "denied"
+        end
         return
     end
-    if now < session.nextAdmin then return reject(ply) end
+    local admin = BW.Loader.Modules.admin
+    if BW.Config.Admin.Enabled and target and target ~= ply and not admin:CanTarget(ply, target) then
+        reject(ply)
+        return "denied"
+    end
+    if now < session.nextAdmin then
+        reject(ply)
+        return "limited"
+    end
     session.nextAdmin = now + 1
     administer(ply, op, target)
 end
@@ -273,7 +317,10 @@ function MODULE:Init()
     sessions, prepared = {}, false
     if BW.Config.PropProtection.Enabled then prepare() end
     util.AddNetworkString(channel)
-    net.Receive(channel, receive)
+    ---@type BWRequestStats # Tracks permission edits and cleanup requests.
+    local stats = assert(BW.Loader.Modules.requeststats)
+    receiver = stats:Watch(channel, receive)
+    net.Receive(channel, receiver)
     self:Hook("PlayerInitialSpawn", join)
     self:Hook("PlayerDisconnected", leave)
     self:Hook("StartCommand", ready)
@@ -282,5 +329,5 @@ end
 
 --- Releases this receiver without disturbing replacements during refresh. Server only. Returns nothing.
 function MODULE:Shutdown()
-    if channel and net.Receivers[channel:lower()] == receive then net.Receivers[channel:lower()] = nil end
+    if channel and net.Receivers[channel:lower()] == receiver then net.Receivers[channel:lower()] = nil end
 end

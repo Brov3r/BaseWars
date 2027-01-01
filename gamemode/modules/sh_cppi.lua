@@ -110,7 +110,7 @@ if SERVER then
     ---@return boolean allowed # False for unavailable tools or missing object permissions.
     function methods:CPPICanTool(ply, mode)
         return type(mode) == "string" and rules:CanTouch(ply, self, rules.Toolgun, mode)
-            and tools:IsAllowed(ply:GetUserGroup(), "Tools", mode)
+            and tools:IsAllowed(BW.RoleID(ply), "Tools", mode)
     end
 
     --- Checks physics gun access. Server only.
@@ -130,10 +130,12 @@ if SERVER then
 
     --- Checks use-key lifting while leaving ordinary door and pickup interactions available. Server only.
     ---@param ply Player # Player pressing the use key.
-    ---@return boolean allowed # False for invalid actors or props without hand access.
+    ---@return boolean allowed # False for invalid actors or protected objects without hand access.
     function methods:CPPICanUse(ply)
         if not IsValid(self) or not isentity(ply) or not IsValid(ply) or not ply:IsPlayer() or not ply:Alive() then return false end
-        return not rules:IsProp(self) or rules:CanTouch(ply, self, rules.Hands)
+        local class = self:GetClass()
+        if class == "spawned_money" or class == "spawned_weapon" then return true end
+        return not rules:IsProtectedObject(self) or rules:CanTouch(ply, self, rules.Hands)
     end
 
     --- Checks the faction damage veto without inflicting damage. Server only.

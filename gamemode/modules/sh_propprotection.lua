@@ -26,7 +26,8 @@ local ownership
 ---@param ply Player # Player requesting a server-wide permission edit.
 ---@return boolean allowed # False unless the exact user group is enabled in the config.
 function MODULE:CanManageGroups(ply)
-    return IsValid(ply) and ply:IsPlayer() and BW.Config.PropProtection.AdminGroups[ply:GetUserGroup()] == true
+    return IsValid(ply) and ply:IsPlayer() and BW.HasAccess(ply, "props.manage",
+        BW.Config.PropProtection.AdminGroups[ply:GetUserGroup()] == true)
 end
 
 --- Lists online friends without exposing other players' private grants to clients. Shared.
@@ -57,18 +58,53 @@ if CLIENT then
     return
 end
 
--- Global access must never turn a door, player, pickup or scripted machine into a public prop.
+-- Cleanup commands and damage modifiers intentionally distinguish props from equipment.
 local physical = { prop_physics = true, prop_physics_multiplayer = true, prop_physics_override = true }
 
---- Identifies the physical props eligible for the permissions grid and administrative cleanup. Server only.
+--- Identifies ordinary physical props for prop-only operations. Server only.
 ---@param ent Entity # Object to classify by its actual class, independent of model and owner.
 ---@return boolean prop # False for invalid entities and all non-prop classes.
 function MODULE:IsProp(ent)
     return IsValid(ent) and physical[ent:GetClass()] == true
 end
 
+--- Selects objects covered by manipulation grants and Physics Gun collision protection. Server only.
+---@param ent Entity # Candidate object, including equipment, vehicles and physical map props.
+---@return boolean protected # False for actors, weapons, constraints and non-physical map infrastructure.
+function MODULE:IsProtectedObject(ent)
+    if not IsValid(ent) or ent:IsMarkedForDeletion() or ent:IsWorld() or ent:IsPlayer()
+        or ent:IsNPC() or ent:IsNextBot() or ent:IsWeapon() or ent:IsConstraint() then return false end
+
+    -- Include stationary equipment without opening map doors and brush logic to WORLD grants.
+    return self:IsProp(ent) or ent:IsVehicle() or ent:IsScripted() or ent:GetMoveType() == MOVETYPE_VPHYSICS
+        or (not ent:CreatedByMap() and ent:IsSolid())
+end
+
 ---@class BWProtectedEntity : Entity # Sandbox entity with an optional physics gun veto.
 ---@field PhysgunDisabled? boolean # True for entities that explicitly reject physics gun pickup.
+---@field IsBWBase? boolean # True for BaseWars equipment with separate hand and Gravity Gun restrictions.
+---@field FreezeDisabled? boolean # True when BaseWars equipment must stay movable.
+
+--- Checks the object's freeze policy independently of the holder's permissions. Server only.
+---@param ent Entity # Purchased object or a member of a Physics Gun assembly.
+---@return boolean allowed # False for invalid objects, vehicles and equipment that requires motion.
+function MODULE:CanFreeze(ent)
+    if not IsValid(ent) or ent.BWJailPanel or ent:IsVehicle() then return false end
+    --- Only BaseWars equipment opts into class-specific freeze restrictions.
+    ---@cast ent BWProtectedEntity
+    return not (ent.IsBWBase and ent.FreezeDisabled)
+end
+
+local function pickupDisabled(ent, flag)
+    --- Sandbox also honors PhysgunDisabled on entities outside BaseWars.
+    ---@cast ent BWProtectedEntity
+    if flag == MODULE.Physgun then return ent.PhysgunDisabled end
+    if not ent.IsBWBase then return false end
+
+    --- Only equipment derived from bw_base opts into these additional restrictions.
+    ---@cast ent BWBaseEntity
+    return (flag == MODULE.Hands and ent.GrabDisabled) or (flag == MODULE.Gravgun and ent.GravgunDisabled)
+end
 
 --- Tests a single manipulation permission. Sandbox can still impose its own restrictions. Server only.
 ---@param ply Player # Player attempting to manipulate the object.
@@ -79,12 +115,10 @@ end
 function MODULE:CanTouch(ply, ent, flag, mode)
     local key = ownership:GetKey(ply)
     if not key or not ply:Alive() or not IsValid(ent) or ent:IsPlayer() or ent:IsWorld() then return false end
-    --- Scripted entities can inherit this flag from their base.
-    ---@cast ent BWProtectedEntity
-    if flag == self.Physgun and ent.PhysgunDisabled then return false end
+    if BW.IsJailed(ply) or BW.IsBuildBanned(ply) or ent.BWJailPanel or pickupDisabled(ent, flag) then return false end
     local owner, ownerKey = ownership:GetObjectOwner(ent)
     if owner == ply then return true end
-    if not BW.Config.PropProtection.Enabled or not self:IsProp(ent) then return false end
+    if not BW.Config.PropProtection.Enabled or not self:IsProtectedObject(ent) then return false end
     if not ownerKey then
         if flag == self.Toolgun and mode == "remover" then return false end
         return bit.band(self.Groups.WORLD or 0, flag) ~= 0
@@ -99,7 +133,8 @@ end
 ---@param ent Entity # Object to be modified.
 ---@return boolean allowed # True only for a living, authenticated owner.
 function MODULE:CanEdit(ply, ent)
-    return ownership:GetKey(ply) ~= nil and ply:Alive() and ownership:GetObjectOwner(ent) == ply
+    return ownership:GetKey(ply) ~= nil and ply:Alive() and not BW.IsJailed(ply) and not BW.IsBuildBanned(ply)
+        and IsValid(ent) and not ent.BWJailPanel and ownership:GetObjectOwner(ent) == ply
 end
 
 --- Drops objects whose current holders have just lost permission. Server only. Returns nothing.
@@ -114,12 +149,19 @@ end
 
 local function restrict(flag)
     return function(mod, ply, ent)
-        if BW.Config.PropProtection.Enabled and not mod:CanTouch(ply, ent, flag) then return false end
+        if BW.IsJailed(ply) or BW.IsBuildBanned(ply) or IsValid(ent) and ent.BWJailPanel then return false end
+        if BW.Config.PropProtection.Enabled then
+            if not mod:CanTouch(ply, ent, flag) then return false end
+        elseif IsValid(ent) and ent.IsBWBase and pickupDisabled(ent, flag) then
+            -- Disabling ownership checks must not unlock an immovable device.
+            return false
+        end
     end
 end
 
 local function track(flag)
     return function(mod, ply, ent)
+        if IsValid(ent) and ent:IsPlayer() then return end
         if BW.Config.PropProtection.Enabled then mod.State.held[ply] = { ent = ent, flag = flag } end
     end
 end
@@ -129,6 +171,7 @@ local function release(mod, ply)
 end
 
 local function ownerOnly(mod, ply, ent)
+    if BW.IsJailed(ply) or BW.IsBuildBanned(ply) or IsValid(ent) and ent.BWJailPanel then return false end
     if BW.Config.PropProtection.Enabled and not mod:CanEdit(ply, ent) then return false end
 end
 
@@ -140,9 +183,19 @@ function MODULE:Init()
     self.Groups, self.Grants = {}, self.State.grants
 
     local physgun, gravity = restrict(self.Physgun), restrict(self.Gravgun)
-    self:Hook("PhysgunPickup", physgun)
+    self:Hook("PhysgunPickup", function(mod, ply, ent)
+        if BW.Config.Admin.Enabled and IsValid(ent) and ent:IsPlayer() then
+            local control = BW.Loader.Modules.adminphysgun
+            return control ~= nil and control:CanPickUp(ply, ent)
+        end
+        return physgun(mod, ply, ent)
+    end)
     self:Hook("CanPlayerUnfreeze", physgun)
-    self:Hook("OnPhysgunFreeze", function(mod, _, _, ent, ply) return physgun(mod, ply, ent) end)
+    self:Hook("OnPhysgunFreeze", function(mod, _, _, ent, ply)
+        if not BW.Config.PropProtection.Enabled and not (IsValid(ent) and ent.IsBWBase) then return end
+        if not mod:CanFreeze(ent) then return false end
+        return physgun(mod, ply, ent)
+    end)
     self:Hook("AllowPlayerPickup", restrict(self.Hands))
     self:Hook("GravGunPickupAllowed", gravity)
     self:Hook("GravGunPunt", gravity)
