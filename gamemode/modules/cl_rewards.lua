@@ -4,7 +4,7 @@ local MODULE = MODULE
 
 MODULE.Name = "Rewards"
 MODULE.Author = "Brov3r"
-MODULE.Dependencies = { "menu" }
+MODULE.Dependencies = { "menu", "cosmetics" }
 
 ---@type BWMenuModule? # Shared registry that owns the F4 sidebar.
 local menu

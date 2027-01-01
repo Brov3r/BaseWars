@@ -4,7 +4,9 @@ local MODULE = MODULE
 
 MODULE.Name = "Reward Requests"
 MODULE.Author = "Brov3r"
-MODULE.Dependencies = { "database", "promocodes", "referrals" }
+MODULE.Dependencies = { "database", "promocodes", "referrals", "requeststats" }
+
+local receiver
 
 ---@type BWDatabase # Verifies profile readiness before dispatching requests.
 local database
@@ -27,8 +29,8 @@ local function reply(ply, id, success, message, data)
 end
 
 local function receive(bits, ply)
-    if not IsValid(ply) or not ply:IsPlayer() or ply:IsBot() or not ply:IsFullyAuthenticated() then return end
-    if bits < 56 or bits > 8192 or bits % 8 ~= 0 then return end
+    if not IsValid(ply) or not ply:IsPlayer() or ply:IsBot() or not ply:IsFullyAuthenticated() then return "denied" end
+    if bits < 56 or bits > 8192 or bits % 8 ~= 0 then return "invalid" end
     local now, text = RealTime(), BW.Config.Text.Rewards
     local limit = limits[ply]
     if not limit then
@@ -38,29 +40,34 @@ local function receive(bits, ply)
     local id, action = net.ReadUInt(16), net.ReadString()
     local cfg = BW.Config.Rewards
     local count = action == "create" and 4 + #cfg.PromoCodes.Types or counts[action]
-    if not count then return end
+    if not count then return "invalid" end
     -- Switching tabs should not consume a redemption attempt. Suppress repeated cooldown replies.
     if limit[action] and limit[action] > now then
         if not limit.warned or now >= limit.warned then
             limit.warned = now + 0.5
             reply(ply, id, false, text.Wait)
         end
-        return
+        return "limited"
     end
     limit[action] = now + ((action == "redeem" or action == "link") and 1 or 0.25)
     local referral = action == "info" or action == "link"
     if not referral and action ~= "redeem" and not cfg.PromoCodes.CanManage(ply) then
-        return reply(ply, id, false, text.Denied)
+        reply(ply, id, false, text.Denied)
+        return "denied"
     end
     local bytes, args = 3 + #action, {}
     for i = 1, count do
-        if bytes >= bits / 8 then return end
+        if bytes >= bits / 8 then return "invalid" end
         local value = net.ReadString()
-        if #value > 64 then return end
+        if #value > 64 then return "invalid" end
         bytes, args[i] = bytes + #value + 1, value
     end
-    if bytes * 8 ~= bits then return end
+    if bytes * 8 ~= bits then return "invalid" end
     if action ~= "info" and action ~= "list" then
+        if BW.IsJailed(ply) then
+            reply(ply, id, false, BW.Config.Text.Admin.Jailed)
+            return "denied"
+        end
         local code = string.Trim(args[1]):upper()
         if #code < 3 or #code > 24 or not code:match("^[A-Z0-9_%-]+$") then
             return reply(ply, id, false, text.Format)
@@ -82,12 +89,15 @@ function MODULE:Init()
     referrals = assert(BW.Loader.Modules.referrals)
     channel = BW.Config.Rewards.Message
     util.AddNetworkString(channel)
-    net.Receive(channel, receive)
+    ---@type BWRequestStats # Counts requests without retaining redemption codes.
+    local stats = assert(BW.Loader.Modules.requeststats)
+    receiver = stats:Watch(channel, receive)
+    net.Receive(channel, receiver)
     self:Hook("PlayerDisconnected", function(_, ply) limits[ply] = nil end)
 end
 
 --- Leaves no obsolete request callback after a reload. Server only. Returns nothing.
 function MODULE:Shutdown()
-    if channel and net.Receivers[channel:lower()] == receive then net.Receivers[channel:lower()] = nil end
+    if channel and net.Receivers[channel:lower()] == receiver then net.Receivers[channel:lower()] = nil end
     limits = {}
 end

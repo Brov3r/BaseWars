@@ -1072,17 +1072,23 @@ BW.Config = {
             HasWeapon = "You already have this weapon.",
             NoItem = "This item is unavailable. Your code was not used.",
             KarmaFull = "Not enough room for the full karma reward. Your code was not used.",
+            RoleDenied = "This role cannot be assigned to you. Your code was not used.",
+            RoleConflict = "This reward conflicts with your current role or its duration. Your code was not used.",
+            RoleGrant = "{role} ({duration})",
             Success = "Received {rewards}",
             Reward = "{label} +{value}",
             Item = "{label} · {value}",
             Separator = "   /   ",
             Money = "Money",
+            Coins = "Coins",
             Exp = "XP",
             Karma = "Karma",
             Weapon = "Weapon ID",
             Entity = "Entity ID",
             Role = "Role",
-            NotAvailable = "Not available yet",
+            RoleDuration = "Role duration (0 = permanent)",
+            NoRole = "No role",
+            NotAvailable = "Unavailable",
 
             --- The inviter and invited player can have different payout amounts.
             Invite = {
@@ -1090,7 +1096,10 @@ BW.Config = {
                 Copy = "Copy code",
                 Copied = "Referral code copied.",
                 Stats = "Invited {total}    ·    Completed {paid}",
-                Hint = "After {minutes} min of play, you get {inviter} and your friend gets {guest}.",
+                Hint = "Rewards after your friend plays for {minutes} min",
+                Inviter = "You receive {rewards}",
+                Guest = "Your friend receives {rewards}",
+                Experience = "{amount} XP",
                 Enter = "Enter a friend's code",
                 Rule = "You can link one friend. Only time played after entering their code counts.",
                 Self = "You cannot use your own referral code.",
@@ -1136,6 +1145,8 @@ BW.Config = {
                 Page = "Page {page}",
                 Duplicate = "This code already exists.",
                 Invalid = "Check the code, limits and reward values.",
+                InvalidRole = "Choose a role you can assign in Administration.",
+                MissingRole = "Select a role before setting its duration.",
                 Missing = "Choose at least one reward.",
                 Saved = "Promo code saved.",
                 Fixed = "Rewards are fixed after creation. Create a new code to change them."
@@ -1456,9 +1467,9 @@ BW.Config = {
             Ranks = { leader = "Leader", officer = "Officer", member = "Member" }
         },
 
-        --- Reorder the three bracketed rewards freely. Zero amounts hide their entire block.
+        --- Reorder the four bracketed rewards freely. Zero amounts hide their entire block.
         --- The last separator also joins the two remaining rewards when one is hidden.
-        Payday = "Payday! You received [{currency}{money}], [{karma} karma] and [{exp} XP].",
+        Payday = "Payday! You received [{currency}{money}], [{karma} karma], [{exp} XP] and [{coins}].",
 
         --- A single experience award can cross several levels. Show only the final level.
         LevelUp = "Level up! You reached level {level}.",
@@ -1581,12 +1592,17 @@ BW.Config = {
         Message = "bw_Rewards",
 
         --- Count only the invited player's online seconds after they enter a code.
-        --- RequiredSeconds is fixed at activation. Money amounts are read at payout.
+        --- RequiredSeconds is fixed at activation. Both payouts use the amounts at completion.
+        --- Set an individual amount to zero to omit it. Coin payouts follow the cosmetic shop switch.
         Referrals = {
             Enabled = true,
             RequiredSeconds = 3600,
             InviterMoney = 50000,
-            GuestMoney = 50000
+            InviterCoins = 150,
+            InviterExp = 5000,
+            GuestMoney = 50000,
+            GuestCoins = 150,
+            GuestExp = 5000
         },
 
         --- Limits apply to new promo codes and edits. Redemption is available to every player.
@@ -1615,16 +1631,20 @@ BW.Config = {
             Types = {
                 --- Credit the exact balance in whole currency units.
                 { ID = "Money", Max = 1000000000, Field = "Money" },
+                --- Credit whole cosmetic coins while the cosmetic shop is enabled.
+                { ID = "Coins", Max = 1000000000, Field = "Coins" },
                 --- Apply progression and level-ups together with the claim.
                 { ID = "Exp", Max = 10000000, Field = "Exp" },
                 --- Reject the claim if the full reward would exceed the player's cap.
                 { ID = "Karma", Max = 100, Field = "Karma" },
-                --- Role grants stay disabled until a server role provider is available.
-                { ID = "Role", Disabled = true },
                 --- Enter a weapon class to give once for the current life.
                 { ID = "Weapon" },
                 --- Enter a standalone entity class to spawn near the player.
-                { ID = "Entity" }
+                { ID = "Entity" },
+                --- Recheck the creator's assignment rights at redemption, including custom roles.
+                { ID = "Role" },
+                --- Use admin duration syntax from redemption. Blank or zero grants a permanent role.
+                { ID = "RoleDuration" }
             }
         }
     },
@@ -2500,6 +2520,22 @@ BW.Config = {
         --- cash range upward. Configure individual group bonuses in Roles.
         Payday = {
             Interval = 300,        -- Seconds between server-wide payouts.
+            --- Roll whole cosmetic coins per player. Unlisted roles use the default inclusive range.
+            --- Set both limits to zero to pause coins for a role without changing its other rewards.
+            Coins = {
+                Min = 1, Max = 10,
+                --- Override the range by active BaseWars role ID, including custom roles.
+                Roles = {
+                    --- Give VIPs a higher guaranteed reward.
+                    vip = { Min = 2, Max = 10 },
+                    --- Increase the minimum for moderators.
+                    moderator = { Min = 3, Max = 10 },
+                    --- Give administrators their own minimum.
+                    admin = { Min = 4, Max = 10 },
+                    --- Keep the owner bonus within the same ceiling.
+                    superadmin = { Min = 5, Max = 10 }
+                }
+            },
             Min = 100,             -- Lowest possible base payment, inclusive.
             Max = 500,             -- Highest possible base payment, inclusive.
             HalfBalance = 1000000, -- Balance where the random range is centered between Min and Max.

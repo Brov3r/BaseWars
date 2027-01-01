@@ -3,6 +3,7 @@
 ---@field GetLevel fun(self: BWPaydayPlayer): integer # Current level used to determine the experience range.
 ---@field GetKarma fun(self: BWPaydayPlayer): integer # Current reputation before the capped award.
 ---@field AddMoney fun(self: BWPaydayPlayer, amount: integer, reason: string): boolean, string? # Credits whole units and returns success or a failure reason.
+---@field AddCoins fun(self: BWPaydayPlayer, amount: integer, reason: string): boolean, string? # Credits private cosmetic coins and reports storage or profile errors.
 ---@field AddKarma fun(self: BWPaydayPlayer, amount: integer, reason: string): boolean, string? # Awards karma and returns success or a failure reason.
 ---@field AddExp fun(self: BWPaydayPlayer, amount: integer, reason: string): boolean, string? # Awards experience and returns success or a failure reason.
 ---@field Notify fun(self: BWPaydayPlayer, id: integer, text: string, duration?: number) # Displays a private card for the recipient when the notification module is active.
@@ -14,7 +15,7 @@ local MODULE = MODULE
 
 MODULE.Name = "Payday"
 MODULE.Author = "Brov3r"
-MODULE.Dependencies = { "database", "progression" }
+MODULE.Dependencies = { "database", "progression", "cosmetics" }
 
 local settings, roles
 local defaults = {}
@@ -71,21 +72,23 @@ end
 ---@param money integer # Currency units credited to the player's balance.
 ---@param karma integer # Reputation points granted after applying the cap.
 ---@param exp integer # Experience awarded before any level rollover.
-local function notifyPayday(ply, money, karma, exp)
-    if not BW.NotifyType or ply:IsBot() or money + karma + exp == 0 then return end
+---@param coins integer # Whole cosmetic coins actually credited on this payday.
+local function notifyPayday(ply, money, karma, exp, coins)
+    if not BW.NotifyType or ply:IsBot() or money + karma + exp + coins == 0 then return end
 
     local economy = BW.Config.Economy
     local values = {
         currency = economy.Currency,
         money = money > 0 and string.Comma(money, economy.Separator) or 0,
         karma = karma,
+        coins = coins > 0 and BW.Loader.Modules.cosmetics:FormatCoins(coins) or 0,
         exp = exp > 0 and string.Comma(exp, economy.Separator) or 0
     }
 
     -- Keep both separators in the translation so the final conjunction follows the language.
-    local function joinRewards(first, separator, second, conjunction, third)
+    local function joinRewards(first, separator, second, _, third, conjunction, fourth)
         local parts = {}
-        for _, block in ipairs({ first, second, third }) do
+        for _, block in ipairs({ first, second, third, fourth }) do
             local show = true
             for key in block:gmatch("{(%w+)}") do
                 if values[key] == 0 then show = false end
@@ -96,7 +99,7 @@ local function notifyPayday(ply, money, karma, exp)
         return table.concat(parts, separator, 1, #parts - 1) .. conjunction .. parts[#parts]
     end
 
-    local template = BW.Config.Text.Payday:gsub("%[(.-)%](.-)%[(.-)%](.-)%[(.-)%]", joinRewards)
+    local template = BW.Config.Text.Payday:gsub("%[(.-)%](.-)%[(.-)%](.-)%[(.-)%](.-)%[(.-)%]", joinRewards)
     ply:Notify(BW.NotifyType.Success, string.Interpolate(template, values))
 end
 
@@ -137,7 +140,20 @@ local function pay(ply)
             BW.Log.error("[Payday]", ply, "Experience credit failed", err)
         end
     end
-    notifyPayday(ply, amount, karma, exp)
+    local coins = 0
+    local cosmetics = BW.Config.Cosmetics
+    if cosmetics.Enabled and cosmetics.Shop.Enabled and not ply:IsBot() then
+        local range = settings.Coins.Roles[roleID] or settings.Coins
+        coins = math.random(range.Min, range.Max)
+    end
+    if coins > 0 then
+        local ok, err = ply:AddCoins(coins, "Payday")
+        if not ok then
+            coins = 0
+            BW.Log.error("[Payday]", ply, "Coin credit failed", err)
+        end
+    end
+    notifyPayday(ply, amount, karma, exp, coins)
     return true
 end
 
@@ -161,6 +177,12 @@ local function distribute(mod)
     end)
 end
 
+local function validCoinRange(range)
+    return type(range) == "table" and type(range.Min) == "number" and type(range.Max) == "number"
+        and range.Min >= 0 and range.Min % 1 == 0 and range.Max % 1 == 0
+        and range.Min <= range.Max and range.Max <= 2147483647
+end
+
 --- Updates the shared schedule without restarting the countdown on Lua refresh. Server only. Returns nothing.
 local function configure()
     local config, groups = BW.Config.Economy.Payday, BW.Config.Roles
@@ -171,6 +193,10 @@ local function configure()
     assert(config.HalfBalance > 0 and config.RandomFraction > 0 and config.RandomFraction < 1,
         "Invalid payday balance curve")
     assert(config.Karma >= 0 and config.Karma % 1 == 0, "Invalid payday karma")
+    assert(validCoinRange(config.Coins), "Invalid payday coin range")
+    for id, range in pairs(config.Coins.Roles) do
+        assert(validCoinRange(range), "Invalid payday coin range for " .. id)
+    end
     assert(config.Exp.MinFraction >= 0 and config.Exp.MinFraction < config.Exp.MaxFraction
         and config.Exp.MaxFraction < 1, "Invalid payday experience fractions")
     for group, role in pairs(groups) do

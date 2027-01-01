@@ -1,4 +1,5 @@
 ---@class BWRewardButton : DButton # Form action with a page-specific appearance and submission handler.
+---@field Caption string # Visible button label, updated when the selected role changes.
 ---@field Paint fun(self: BWRewardButton, w: number, h: number): boolean # Draws the button in its current availability state.
 ---@field DoClick fun(self: BWRewardButton) # Checks for pending requests before running the action.
 
@@ -82,6 +83,7 @@ local function button(self, parent, x, y, w, title, action, style)
     --- Reward buttons share the same request lock and animated feedback.
     ---@cast btn BWRewardButton
     local tint = ui.Transition()
+    btn.Caption = title
     place(btn, self.Scale, x, y, w, 38)
     btn.Paint = function(control, wide, tall)
         local hot = control:IsHovered() and not self.Request
@@ -93,7 +95,7 @@ local function button(self, parent, x, y, w, title, action, style)
         end
         if self.Request then fill, ink = c.Control, c.Muted end
         rect(tint(fill), 0, 0, wide, tall)
-        caption(title, f.ButtonSmall, wide / 2, tall / 2, ink, TEXT_ALIGN_CENTER)
+        caption(control.Caption, f.ButtonSmall, wide / 2, tall / 2, ink, TEXT_ALIGN_CENTER)
         return true
     end
     btn.DoClick = function()
@@ -101,6 +103,7 @@ local function button(self, parent, x, y, w, title, action, style)
         ui.PlayClick()
         action()
     end
+    return btn
 end
 
 local function field(self, parent, x, y, w, hint, value, limit, enter)
@@ -145,12 +148,12 @@ end
 
 local function invite(self, data)
     local t, f, c = self.Text.Invite, self.Fonts, BW.Config.Colors.Menu
-    local cfg, economy = BW.Config.Rewards.Referrals, BW.Config.Economy
+    local cfg = BW.Config.Rewards.Referrals
     layout(self, self.Text.Referral, icons.invite)
     local w = self.Width
     button(self, self.Header, w - 100, 9, 118, self.Text.Refresh, function() self:Send("info") end)
     if not data then return end
-    local view = card(self, 0, 160)
+    local view = card(self, 0, 202)
     local split = w * 0.4
     label(self, view, 18, 27, split - 26, t.Own, f.Label, c.Muted)
     label(self, view, split, 27, w - split - 18, string.Interpolate(t.Stats, data), f.Label, c.Muted, TEXT_ALIGN_RIGHT)
@@ -159,18 +162,14 @@ local function invite(self, data)
         SetClipboardText(data.code)
         feedback(self, true, t.Copied)
     end)
-    local function money(value)
-        return string.Interpolate(BW.Config.Text.HUD.Balance, {
-            currency = economy.Currency, amount = string.Comma(value, economy.Separator)
-        })
-    end
-    local hint = string.Interpolate(t.Hint, {
-        minutes = math.Round(cfg.RequiredSeconds / 60, 1),
-        inviter = money(cfg.InviterMoney), guest = money(cfg.GuestMoney)
-    })
-    label(self, view, 18, 127, w - 36, hint, f.Small, c.Muted)
-    if not data.linked then return codeForm(self, 172, true) end
-    local progress = card(self, 172, 92)
+    local _, inviter = BW.ReferralReward("Inviter")
+    local _, guest = BW.ReferralReward("Guest")
+    local hint = string.Interpolate(t.Hint, { minutes = math.Round(cfg.RequiredSeconds / 60, 1) })
+    label(self, view, 18, 118, w - 36, hint, f.Small, c.Muted)
+    label(self, view, 18, 146, w - 36, string.Interpolate(t.Inviter, { rewards = inviter }), f.Small, BW.Config.Palette.White)
+    label(self, view, 18, 174, w - 36, string.Interpolate(t.Guest, { rewards = guest }), f.Small, BW.Config.Palette.White)
+    if not data.linked then return codeForm(self, 214, true) end
+    local progress = card(self, 214, 92)
     local started = RealTime() - data.played
     if not data.completed and data.played < data.required then self.DueAt = started + data.required end
     local title = t.Paid
@@ -215,7 +214,7 @@ local function editor(self, row)
     local cap = setting(2, t.Total, row and row.cap or 0)
     local per = setting(3, t.PerPlayer, row and row.per_player or 1)
     local hours = setting(4, t.Hours, row and "" or 0, row and t.Unchanged)
-    local inputs, types = {}, BW.Config.Rewards.PromoCodes.Types
+    local inputs, types, role = {}, BW.Config.Rewards.PromoCodes.Types, ""
     if row then
         local details = card(self, 106, 92)
         label(self, details, 18, 28, w - 36, row.rewards, f.ButtonSmall, BW.Config.Palette.White)
@@ -223,12 +222,33 @@ local function editor(self, row)
     else
         local grid = card(self, 106, 58 + 76 * math.ceil(#types / 3))
         local col = (w - 60) / 3
+        local cosmetics = BW.Config.Cosmetics
+        local canAssign = BW.HasAccess(LocalPlayer(), "roles.assign", false)
         label(self, grid, 18, 25, w - 36, t.Rewards, f.Name, BW.Config.Palette.White)
         for i, spec in ipairs(types) do
             local x, y = 18 + ((i - 1) % 3) * (col + 12), 55 + math.floor((i - 1) / 3) * 76
             label(self, grid, x, y, col, self.Text[spec.ID], f.Small, c.Muted)
-            if spec.Disabled then
+            if spec.Disabled or (spec.ID == "Role" or spec.ID == "RoleDuration") and not canAssign
+                or spec.ID == "Coins" and not (cosmetics.Enabled and cosmetics.Shop.Enabled) then
                 label(self, grid, x, y + 36, col, self.Text.NotAvailable, f.Small, c.Muted)
+            elseif spec.ID == "Role" then
+                local picker
+                local function selectRole(id)
+                    if not IsValid(picker) or self.Request then return end
+                    role = id
+                    picker.Caption = ui.Fit(id ~= "" and id or self.Text.NoRole, f.ButtonSmall, (col - 16) * self.Scale)
+                end
+                picker = button(self, grid, x, y + 17, col, self.Text.NoRole, function()
+                    local menu = DermaMenu()
+                    menu:AddOption(self.Text.NoRole, function() selectRole("") end)
+                    for id in SortedPairs(BW.Loader.Modules.admin.Roles) do
+                        if id ~= "user" then menu:AddOption(id, function() selectRole(id) end) end
+                    end
+                    menu:Open()
+                end)
+            elseif spec.ID == "RoleDuration" then
+                inputs[i] = field(self, grid, x, y + 17, col, BW.Config.Text.Admin.Duration, "", 64)
+                inputs[i]:SetTooltip(BW.Config.Text.Admin.Permanent)
             else
                 inputs[i] = field(self, grid, x, y + 17, col, spec.Field and "0" or "", "", spec.Field and 10 or 64)
             end
@@ -240,7 +260,9 @@ local function editor(self, row)
         if row then
             args[5] = self.List.page
         else
-            for i = 1, #types do args[i + 4] = inputs[i] and string.Trim(inputs[i]:GetText()) or "" end
+            for i, spec in ipairs(types) do
+                args[i + 4] = spec.ID == "Role" and role or inputs[i] and string.Trim(inputs[i]:GetText()) or ""
+            end
         end
         self:Send(row and "edit" or "create", args)
     end, "primary")

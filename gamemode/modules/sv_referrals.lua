@@ -8,7 +8,7 @@ local MODULE = MODULE
 
 MODULE.Name = "Referrals"
 MODULE.Author = "Brov3r"
-MODULE.Dependencies = { "database", "playtime", "notify" }
+MODULE.Dependencies = { "database", "playtime", "notify", "progression", "cosmetics" }
 
 ---@type BWDatabase # Persistent profile and referral storage on this server.
 local db
@@ -28,23 +28,20 @@ local function personalCode(id)
     end
 end
 
-local function notify(id, money)
+local function notify(id, amount)
     local ply = player.GetBySteamID64(id)
     if not IsValid(ply) then return end
     --- The notify dependency is active for every connected recipient.
     ---@cast ply BWReferralPlayer
-    local economy = BW.Config.Economy
-    local amount = string.Interpolate(BW.Config.Text.HUD.Balance, {
-        currency = economy.Currency, amount = string.Comma(money, economy.Separator)
-    })
     ply:Notify(BW.NotifyType.Success, string.Interpolate(BW.Config.Text.Rewards.Invite.Payout, { amount = amount }))
 end
 
 local function complete(id, row, seconds)
     if not row or row.paid ~= 0 or seconds - row.started < row.required then return end
-    local cfg = BW.Config.Rewards.Referrals
+    local guest, guestText = BW.ReferralReward("Guest")
+    local inviter, inviterText = BW.ReferralReward("Inviter")
     local ok, err = db:GrantRewards({
-        [id] = { Money = cfg.GuestMoney }, [row.inviter] = { Money = cfg.InviterMoney }
+        [id] = guest, [row.inviter] = inviter
     }, "Referral", function(store)
         if not store:Query("UPDATE bw_referrals SET paid = ? WHERE guest = ? AND paid = 0", { os.time(), id }) then
             return false
@@ -58,8 +55,8 @@ local function complete(id, row, seconds)
     end
     pending[id] = false
     row.paid = os.time()
-    notify(id, cfg.GuestMoney)
-    notify(row.inviter, cfg.InviterMoney)
+    notify(id, guestText)
+    notify(row.inviter, inviterText)
 end
 
 -- Use the playtime module's existing checkpoints, including the final one on disconnect.

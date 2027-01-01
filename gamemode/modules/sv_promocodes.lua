@@ -5,7 +5,7 @@ local MODULE = MODULE
 
 MODULE.Name = "Promo Codes"
 MODULE.Author = "Brov3r"
-MODULE.Dependencies = { "database", "progression", "ownership", "pickups" }
+MODULE.Dependencies = { "database", "progression", "ownership", "pickups", "admin", "admincommands" }
 
 ---@type BWDatabase # Transaction owner for promo claims and profile credits.
 local db
@@ -13,6 +13,7 @@ local db
 local pickups
 ---@type BWOwnership # Registers the recipient as the owner of a newly issued object.
 local ownership
+local admin, commands
 local pageSize = 8
 local items = {}
 
@@ -56,7 +57,7 @@ end
 local function rewards(input)
     local text = BW.Config.Text.Rewards
     if type(input) ~= "table" then return nil, text.Manage.Invalid end
-    local result, credits, known = {}, {}, {}
+    local result, credits, known, duration = {}, {}, {}, 0
     for _, spec in ipairs(BW.Config.Rewards.PromoCodes.Types) do
         local id = spec.ID
         local raw = input[id]
@@ -66,7 +67,18 @@ local function rewards(input)
             if spec.Field then
                 local n = number(raw, 0, spec.Max)
                 if not n then return nil, text.Manage.Invalid end
+                if id == "Coins" and n > 0 and not (BW.Config.Cosmetics.Enabled and BW.Config.Cosmetics.Shop.Enabled) then
+                    return nil, text.Unavailable
+                end
                 if n > 0 then result[id], credits[spec.Field] = n, n end
+            elseif id == "Role" then
+                if type(raw) ~= "string" or not admin.Roles or not admin.Roles[raw] then return nil, text.Manage.InvalidRole end
+                result.Role = raw
+            elseif id == "RoleDuration" then
+                if type(raw) ~= "string" or #raw > 64 or raw:find("%c") then return nil, BW.Config.Text.Admin.InvalidTime end
+                duration = commands:ParseDuration(raw)
+                if not duration then return nil, BW.Config.Text.Admin.InvalidTime end
+                if duration > 0 then result.RoleDuration = raw:match("^%d+$") and tonumber(raw) .. "m" or raw end
             elseif items[id] and type(raw) == "string" and #raw <= 64 and raw:match("^[%w_][%w_%.%-]*$") then
                 result[id] = raw
             else
@@ -77,8 +89,9 @@ local function rewards(input)
     for id in pairs(input) do
         if not known[id] then return nil, text.Manage.Invalid end
     end
+    if duration > 0 and not result.Role then return nil, text.Manage.MissingRole end
     if not next(result) then return nil, text.Manage.Missing end
-    return result, nil, credits
+    return result, nil, credits, duration
 end
 
 local function describe(values)
@@ -86,10 +99,14 @@ local function describe(values)
     local parts = {}
     for _, spec in ipairs(BW.Config.Rewards.PromoCodes.Types) do
         local value = values[spec.ID]
-        if value then
+        if value and spec.ID ~= "RoleDuration" then
             if spec.Field then value = string.Comma(value, economy.Separator) end
             if spec.Field == "Money" then
                 value = string.Interpolate(BW.Config.Text.HUD.Balance, { currency = economy.Currency, amount = value })
+            elseif spec.ID == "Role" then
+                value = string.Interpolate(text.RoleGrant, {
+                    role = value, duration = values.RoleDuration or BW.Config.Text.Admin.Forever
+                })
             end
             parts[#parts + 1] = string.Interpolate(spec.Field and text.Reward or text.Item, {
                 label = text[spec.ID], value = value
@@ -107,7 +124,7 @@ local function redeem(ply, code)
     if not promo or promo.active ~= 1 then return false, text.Unknown end
     if promo.expires > 0 and promo.expires <= os.time() then return false, text.Expired end
     if promo.cap > 0 and promo.used >= promo.cap then return false, text.Full end
-    local values, _, credits = rewards(util.JSONToTable(promo.rewards))
+    local values, _, credits, duration = rewards(util.JSONToTable(promo.rewards))
     if not values or not credits then return false, text.Unknown end
     if credits.Karma then
         local current = db:GetPlayerData(ply, "Karma")
@@ -116,7 +133,7 @@ local function redeem(ply, code)
         end
     end
 
-    local issued, rejection = {}, nil
+    local issued, rejection, publishRole = {}, nil, nil
     local function claim(store)
         if not store:Query([[UPDATE bw_promos SET used = used + 1 WHERE code = ? AND active = 1
             AND (expires = 0 OR expires > ?) AND (cap = 0 OR used < cap)]], { code, os.time() }) then return false end
@@ -130,8 +147,12 @@ local function redeem(ply, code)
             rejection = text.Used
             return false
         end
+        if values.Role then
+            publishRole, rejection = admin:StagePromoRole(promo.creator, ply, values.Role, duration)
+            if not publishRole then return false end
+        end
         for _, spec in ipairs(BW.Config.Rewards.PromoCodes.Types) do
-            if not spec.Field and values[spec.ID] then
+            if items[spec.ID] and values[spec.ID] then
                 if not ply:Alive() or ply:InVehicle() or ply:GetObserverMode() ~= OBS_MODE_NONE then
                     rejection = text.NoSpace
                     return false
@@ -158,6 +179,7 @@ local function redeem(ply, code)
         if not rejection then BW.Log.error("[Promo Codes]", "Claim failed", code, err) end
         return false, rejection or text.Failure
     end
+    if publishRole then publishRole() end
     return true, string.Interpolate(text.Success, { rewards = describe(values) })
 end
 
@@ -228,6 +250,9 @@ local function manage(ply, action, args)
             for i, spec in ipairs(cfg.Types) do raw[spec.ID] = args[i + 4] end
             local values, issue = rewards(raw)
             if not values then return false, issue or labels.Invalid end
+            if values.Role and not admin:CanIssuePromoRole(ply:SteamID64(), values.Role) then
+                return false, labels.InvalidRole
+            end
             local json = util.TableToJSON(values)
             if not json or not db:Query([[INSERT OR IGNORE INTO bw_promos
                 (code, rewards, cap, per_player, expires, creator, created) VALUES (?, ?, ?, ?, ?, ?, ?)]],
@@ -267,6 +292,8 @@ function MODULE:Init()
     db = assert(BW.Loader.Modules.database)
     pickups = assert(BW.Loader.Modules.pickups)
     ownership = assert(BW.Loader.Modules.ownership)
+    admin = assert(BW.Loader.Modules.admin)
+    commands = assert(BW.Loader.Modules.admincommands)
     assert(db:Transaction(function(store)
         assert(store:Query([[CREATE TABLE IF NOT EXISTS bw_promos (
             code TEXT PRIMARY KEY NOT NULL, rewards TEXT NOT NULL, cap INTEGER NOT NULL,

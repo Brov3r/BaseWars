@@ -74,3 +74,30 @@ function BW.HasAccess(ply, permission, fallback)
     local admin = BW.Loader.Modules.admin
     return admin ~= nil and admin:Can(ply, permission) == true
 end
+
+--- Builds the referral payout and its matching F4 and notification text. Shared.
+---@param recipient "Inviter"|"Guest" # Participant whose configured amounts apply.
+---@return table<string, integer> credits # Positive profile credits, excluding disabled rewards.
+---@return string summary # Localized list of the credits for this participant.
+function BW.ReferralReward(recipient)
+    local cfg, economy, shop = BW.Config.Rewards.Referrals, BW.Config.Economy, BW.Config.Cosmetics
+    local text, credits, parts = BW.Config.Text, {}, {}
+    local money, coins, exp = cfg[recipient .. "Money"], cfg[recipient .. "Coins"], cfg[recipient .. "Exp"]
+    if money > 0 then
+        credits.Money = money
+        parts[#parts + 1] = string.Interpolate(text.HUD.Balance, {
+            currency = economy.Currency, amount = string.Comma(money, economy.Separator)
+        })
+    end
+    if coins > 0 and shop.Enabled and shop.Shop.Enabled then
+        credits.Coins = coins
+        parts[#parts + 1] = BW.Loader.Modules.cosmetics:FormatCoins(coins)
+    end
+    if exp > 0 then
+        credits.Exp = exp
+        parts[#parts + 1] = string.Interpolate(text.Rewards.Invite.Experience, {
+            amount = string.Comma(exp, economy.Separator)
+        })
+    end
+    return credits, table.concat(parts, text.Rewards.Separator)
+end
