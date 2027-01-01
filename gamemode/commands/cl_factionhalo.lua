@@ -9,5 +9,5 @@ return function(ply)
     end
     local enabled = not setting:GetBool()
     setting:SetBool(enabled)
-    ply:Notify(BW.NotifyType.Info, string.Interpolate(text.Halo, { state = enabled and text.On or text.Off }))
+    chat.AddText(string.Interpolate(text.Halo, { state = enabled and text.On or text.Off }))
 end

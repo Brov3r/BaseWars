@@ -78,7 +78,7 @@ return function(ply, args, fromChat)
     end
     if action == "help" or action == "list" or action == "info" then
         local problem = show(ply, action, args[2], text)
-        ply:Notify(BW.NotifyType.Info, problem or text.Console)
+        ply:ChatPrint(problem or text.Console)
         return
     end
     local problem, values = manager:Execute(ply, args)
