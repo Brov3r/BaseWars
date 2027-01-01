@@ -605,6 +605,23 @@ BW.Config = {
             InsufficientFunds = "You do not have enough money."
         },
 
+        --- Feedback for Workshop lookups and the numbered model list in the local console.
+        WorkshopModels = {
+            unavailable = "This Workshop item is unavailable or blocked.",
+            wrongtype = "This Workshop item is not a model pack.",
+            banned = "This Workshop item has been banned.",
+            unsupported = "This archive does not meet the player model requirements.",
+            cooldown = "Wait before requesting another Workshop item.",
+            oversized = "This Workshop item exceeds the download limit.",
+            download = "Could not download the Workshop item.",
+            archive = "The Workshop archive is unsupported or could not be mounted.",
+            empty = "No compatible player models were found in this item.",
+            invalid = "Use a Workshop item ID or link and a valid model number.",
+            limited = "The Workshop download budget for this session has been reached.",
+            listed = "Found {count} player models. See the console for their numbers.",
+            entry = "{number}. {path}"
+        },
+
         --- Shared F4 window labels used by every registered section.
         Menu = {
             Heading = "BaseWars",
@@ -1254,6 +1271,7 @@ BW.Config = {
                 dropmoney = "<amount>   Drop cash",
                 faction = "<action>   Manage your faction",
                 factionhalo = "Toggle ally outlines",
+                playermodel = "<Workshop ID or URL> [number or list]   Choose a player model, or use reset",
                 thirdperson = "Toggle third-person view"
             }
         },
@@ -1505,6 +1523,12 @@ BW.Config = {
             faction = { Cooldown = 1, MaxArgs = 4 },
             --- Local outline preference, independent of the leader's settings.
             factionhalo = { MaxArgs = 0 },
+            --- Free Workshop selection is reserved for administrators. Other players use their inventory.
+            playermodel = {
+                Cooldown = 1, MinArgs = 1, MaxArgs = 2,
+                --- Gate chat, console and direct selection requests on the same active roles.
+                Roles = { "admin", "superadmin" }
+            },
             --- Match the camera's key debounce and reject extra input.
             thirdperson = { Cooldown = 0.15, MaxArgs = 0 },
             --- Drop only the currently held weapon. Never accept a class from the client.
@@ -2007,6 +2031,17 @@ BW.Config = {
         --     { Stat = "MoveSpeed", Multiply = 0.8 },
         --     { Stat = "DamageDealt", Multiply = 0.9, Targets = { Player = true, NPC = true } }
         -- }
+    },
+
+    --- Allow visual player model replacements without installing content on the server.
+    WorkshopModels = {
+        Enabled = true,
+        Message = "bw_WorkshopModels",
+        Cooldown = 15, -- Minimum seconds between different Workshop items per player.
+        MaxBytes = 64 * 1024 * 1024, -- Limit both advertised and unpacked item size.
+        SessionBytes = 512 * 1024 * 1024, -- Bound client downloads across unique items per session.
+        --- Set a decimal Workshop ID string to true to reject that item on both realms.
+        Blocked = {}
     },
 
     --- Sets the player's pace and jump strength without changing map gravity.
