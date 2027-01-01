@@ -332,15 +332,20 @@ if CLIENT then
     local allies = {}
     drawAllies = function()
         if not highlight:GetBool() then return end
+        local mode = BW.Graphics and BW.Graphics.Values.Halo or 0
+        if mode == 2 then return end
         local ply = LocalPlayer()
         if not IsValid(ply) or not ply:Alive() then return end
         local group = methods.GetFaction(ply)
         if not group then return end
+        local origin = mode == 1 and EyePos()
+        local range = BW.Config.Graphics.NearHalo
         local count = 0
         for uid in pairs(group.Members) do
             local ally = Player(uid)
-            if IsValid(ally) and ally ~= ply and ally:Alive() and not ally:IsDormant()
-                and not ally:GetNoDraw() and not ally:GetNWBool("BW_IsInvis") then
+            if IsValid(ally) and ally ~= ply and ally:Alive() and not ally:IsDormant() and not BW.IsHidden(ally)
+                and not ally:GetNoDraw() and not ally:GetNWBool("BW_IsInvis")
+                and (not origin or origin:DistToSqr(ally:GetPos()) <= range * range) then
                 count = count + 1
                 allies[count] = ally
             end

@@ -7,6 +7,20 @@ include("sh_loader.lua")
 ---@type GM # BaseWars client gamemode inheriting the sandbox animation handlers.
 local GM = GM
 
+--- Preserves the sandbox camera, including vehicle and weapon overrides. Client only.
+---@param ply Player # Player whose view the engine is calculating.
+---@param origin Vector # Engine eye position in world units.
+---@param angles Angle # Initial viewing angles.
+---@param fov number # Field of view in degrees.
+---@param znear number # Near clipping distance in Source units.
+---@param zfar number # Original far clipping distance in Source units.
+---@return CamData? view # Sandbox view with optional distance limit, or nil if no view was supplied.
+function GM:CalcView(ply, origin, angles, fov, znear, zfar)
+    local view = self.BaseClass.CalcView(self, ply, origin, angles, fov, znear, zfar)
+    if view and BW.Graphics then BW.Graphics:ApplyView(view) end
+    return view
+end
+
 --- Raises the hand for custom chat and lets sandbox handle native chat and the fade-out. Client only. Returns nothing.
 ---@param ply Player # Player whose gesture is being updated by the base animation system.
 function GM:GrabEarAnimation(ply)

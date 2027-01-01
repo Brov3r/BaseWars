@@ -4,13 +4,17 @@ local MODULE = MODULE
 
 MODULE.Name = "Settings"
 MODULE.Author = "Brov3r"
-MODULE.Dependencies = { "menu" }
+MODULE.Dependencies = { "menu", "graphics" }
 
 local gear = Material("icon16/cog.png", "smooth")
 ---@type BWMenuModule? # Registry that owns the F4 settings category while this module is active.
 local menu
 
---- Registers an empty settings page in the F4 sidebar. Client only. Returns nothing.
+local function open(page, window)
+    page:Activate(window)
+end
+
+--- Registers personal graphics preferences separately from staff diagnostics. Client only. Returns nothing.
 function MODULE:Init()
     menu = assert(BW.Loader.Modules.menu)
     local label = BW.Config.Text.Menu.Settings
@@ -19,7 +23,14 @@ function MODULE:Init()
         Icon = gear,
         Order = 200,
         Tabs = {
-            { ID = "settings", Label = label, Icon = gear, Panel = "Panel" }
+            {
+                ID = "settings", Label = BW.Config.Text.Graphics.Title, Icon = "icon16/monitor.png",
+                Panel = "BWGraphicsSettings", Open = open
+            },
+            {
+                ID = "settings.interface", Label = BW.Config.Text.Graphics.Interface.Title,
+                Icon = "icon16/textfield.png", Panel = "BWInterfaceSettings", Open = open
+            }
         }
     })
 end

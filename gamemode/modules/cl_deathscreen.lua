@@ -113,7 +113,7 @@ local function visiblePoint(data)
     elseif killer:GetClass() ~= data.npcClass then
         return
     end
-    if killer:GetNoDraw() or killer:GetNWBool("BW_IsInvis") then return end
+    if BW.IsHidden(killer) or killer:GetNoDraw() or killer:GetNWBool("BW_IsInvis") then return end
     local anchor, origin = data.anchor, data.view.origin
     local point = killer:WorldSpaceCenter()
     if clearLine(anchor, point, killer) and clearLine(origin, point, killer) then return point end
@@ -163,6 +163,7 @@ local function calcView(mod, ply, origin, angles, fov, znear, zfar)
     data.visible = point ~= nil
     if point then data.lastSeen = point end
     if data.lastSeen then follow(data) end
+    if BW.Graphics then BW.Graphics:ApplyView(view) end
     return view
 end
 
@@ -182,6 +183,7 @@ end
 
 local function desaturate(mod)
     if not mod.State.report then return end
+    if BW.Graphics and BW.Graphics.Values.Effects < 2 then return end
     local data = current(mod, LocalPlayer())
     if not data then return end
     local amount = fade(data)

@@ -127,6 +127,7 @@ local function calcView(mod, ply, pivot, angles, fov, znear, zfar)
     view.znear, view.zfar = znear, zfar
     view.drawviewer = distance > settings.DrawViewerDistance
     camera.Active, camera.ViewOrigin = true, offset
+    if BW.Graphics then BW.Graphics:ApplyView(view) end
     return view
 end
 

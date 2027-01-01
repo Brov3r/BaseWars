@@ -595,6 +595,94 @@ BW.Config = {
             Settings = "Settings"
         },
 
+        --- Local graphics controls apply immediately and never change another player's view.
+        Graphics = {
+            Title = "Performance",
+            Local = "Saved on this device",
+            Custom = "Custom",
+            Reset = "Restore defaults",
+            Decals = "Clear decals",
+            Sounds = "Reset sounds",
+            SoundHint = "Stops all current sounds, including normal playback.",
+            --- Preset cards use the same order as the four graphics profiles.
+            Profiles = { "Quality", "Balanced", "Performance", "Potato" },
+            --- Short summaries distinguish the most visible change in each preset.
+            Summaries = { "Original map view", "Long view", "Shorter view", "Minimum detail" },
+            --- These presets can be selected independently of the world rendering profile.
+            Interface = {
+                Title = "3D Interface", Range = "Visibility", Details = "Text & effects",
+                Match = "Match graphics",
+                Note = "Graphics presets set both pages. Changes here only affect 3D labels.",
+                --- Label detail levels correspond to the four graphics presets in order.
+                Profiles = { "Full", "Medium", "Low", "Minimal" },
+                --- Show the associated graphics profile on each interface preset card.
+                Summaries = { "Quality preset", "Balanced preset", "Performance preset", "Potato preset" },
+                Level = "Lv {value}", Karma = "Karma {value}"
+            },
+            World = "World rendering",
+            Details = "Details & interface",
+            --- These captions also describe the archived client preferences in the console.
+            Fields = {
+                Mode = "World view", Distance = "View distance", Start = "Fog starts",
+                Shadows = "Prop shadows", Cosmetics = "Cosmetic distance", Blur = "Menu blur",
+                Halo = "Ally outlines", Effects = "Extra effects",
+                NameRange = "Player nametags", InfoRange = "Entity Info", Extras = "Extra information",
+                Density = "Visible nametags", Outline = "Text outline", Icons = "Icons",
+                Motion = "Animations", Rate = "Data refresh"
+            },
+            --- Each row follows the numeric choices used by the local graphics controls.
+            Choices = {
+                --- Original fog, fog without clipping, or fog masking a closer far plane.
+                Mode = { "Map", "Fog only", "Fog + limit" },
+                --- Shadow presets affect only physical props and never hide the models.
+                Shadows = { "Map", "Medium", "Near", "Off" },
+                --- Blur applies to F4 and the scoreboard.
+                Blur = { "Off", "Light", "Full" },
+                --- Limits only apply when the player has opted into the faction highlight.
+                Halo = { "Default", "Near", "Off" },
+                --- Lower levels skip optional post-processing and idle preview animation.
+                Effects = { "Minimal", "Reduced", "Full" },
+                --- Control when extra player stats and equipment rows are read.
+                Extras = { "Off", "Aim", "Near", "Always" },
+                --- Maximum simultaneous player tags, reserving priority for the aimed player.
+                Density = { "All", "16", "8", "4" },
+                --- Reduce the amount of text overdraw for player labels.
+                Outline = { "Off", "Shadow", "Light", "Full" },
+                --- Keep only the health icon when optional icons are suppressed.
+                Icons = { "Off", "Health", "All" },
+                --- Shorten fades and numeric transitions independently of refresh timing.
+                Motion = { "Off", "Minimal", "Reduced", "Full" },
+                --- Data sampling choices leave camera tracking at the render frame rate.
+                Rate = { "5 Hz", "10 Hz", "20 Hz", "30 Hz" }
+            },
+            --- Tooltips explain which local visual effects each control changes.
+            Help = {
+                Mode = "Fog only keeps the map's draw distance. Fog + limit also clips the distant world.",
+                Distance = "Distance in Source units. The map can already have a shorter viewing distance.",
+                Start = "Distance where fog starts to thicken. Full density is reached before the view limit.",
+                Shadows = "Medium keeps prop shadows within {medium} units. Near keeps them within {near}.",
+                Cosmetics = "Maximum distance for worn accessories. Does not affect the fitting room.",
+                Blur = "Controls the background behind F4 and the scoreboard.",
+                Halo = "Near limits enabled faction outlines to {near} units. Your faction preference is preserved.",
+                Effects = "Reduced skips the death screen filter. Minimal also hides worn trails and pauses idle previews.",
+                NameRange = "Maximum distance to players in Source units. Zero hides overhead labels.",
+                InfoRange = "Maximum distance to the targeted surface in Source units. Zero hides Entity Info.",
+                Extras = "Level, karma and equipment details. Near shows them within half the selected range or on aim.",
+                Density = "Prioritize the aimed player. Smaller limits also reduce fading object labels.",
+                Outline = "Nametag outline quality. Off also removes Entity Info text shadows.",
+                Icons = "Health keeps only the heart icon. Level and karma get text labels when icons are hidden.",
+                Motion = "Reduced shortens transitions. Minimal only fades labels. Off switches instantly.",
+                Rate = "How often label data is sampled. Position and visibility still follow the camera."
+            },
+            Units = "{value} units",
+            Off = "Off",
+            MapView = "Using the map's fog and viewing distance.",
+            Locked = "This map uses its original fog and viewing distance.",
+            FogOnly = "Full fog at {finish} units. Original view distance.",
+            Limited = "Full fog at {finish} units. View limit at {distance}.",
+            Drag = "Drag a bar or use the mouse wheel to adjust it."
+        },
+
         --- Labels and purchase feedback for the two F4 cosmetic pages.
         Cosmetics = {
             Category = "Cosmetics", Shop = "Shop", Inventory = "Inventory",
@@ -1957,6 +2045,51 @@ BW.Config = {
         EndOnWeapon = true,   -- Ignore the initial loadout, including role weapons.
         EndOnFaction = true,  -- End protection on joining a faction.
         EndOnPurchase = true  -- Includes live shop items acquired through ownership transfers.
+    },
+
+    --- Local rendering preferences are independent of administrative diagnostics and server load.
+    Graphics = {
+        MinDistance = 3200, -- Minimum selectable viewing distance in Source units.
+        MaxDistance = 16000,
+        FogMargin = 200, -- Reach full density this far before the clipping plane.
+        Transition = 0.45, -- Seconds to blend distance changes within a custom view.
+        FogColor = Color(186, 200, 214), -- Fallback when no painted sky or map override is available.
+        MediumShadows = 1500,
+        NearShadows = 600,
+        NearHalo = 1200,
+        --- Optional lowercase map keys can set MinDistance, FogColor or AllowFog = false.
+        Maps = {},
+        --- Local 3D label settings follow the graphics profile at the same index until changed separately.
+        Interface = {
+            --- Data samples per second, independent of text rendering and camera movement.
+            Rates = { 5, 10, 20, 30 },
+            --- Concurrent player tags by density choice. Zero leaves all visible tags eligible.
+            Limits = { 0, 16, 8, 4 },
+            --- Maximum number of previous object labels retained alongside the current target.
+            Fading = { 3, 2, 1, 0 },
+            --- Each row uses zero-based menu choices and distances measured in Source units.
+            Profiles = {
+                --- Full preserves the original ranges, level, karma and equipment details.
+                { NameRange = 500, InfoRange = 350, Extras = 3, Density = 0, Outline = 3, Icons = 2, Motion = 3, Rate = 3 },
+                --- Medium limits extra information to close or targeted subjects.
+                { NameRange = 400, InfoRange = 300, Extras = 2, Density = 1, Outline = 2, Icons = 2, Motion = 2, Rate = 2 },
+                --- Low keeps a single text shadow and only the health icon.
+                { NameRange = 300, InfoRange = 250, Extras = 1, Density = 2, Outline = 1, Icons = 1, Motion = 1, Rate = 1 },
+                --- Minimal keeps basic identification and health without decorative passes.
+                { NameRange = 200, InfoRange = 150, Extras = 0, Density = 3, Outline = 0, Icons = 0, Motion = 0, Rate = 0 }
+            }
+        },
+        --- Modes 0/1/2 use the map, fog alone or fog with a distance cap. Distances use Source units.
+        Profiles = {
+            --- Keep the original map, prop shadows, UI effects and the configured cosmetic range.
+            { Mode = 0, Distance = 8000, Start = 5000, Shadows = 0, Cosmetics = 1500, Blur = 2, Halo = 0, Effects = 2 },
+            --- Retain longer sight lines with lighter menus and fewer distant details.
+            { Mode = 2, Distance = 8000, Start = 5000, Shadows = 1, Cosmetics = 1000, Blur = 1, Halo = 0, Effects = 1 },
+            --- Reduce nearby visual work as well as limiting the distant world.
+            { Mode = 2, Distance = 5000, Start = 3000, Shadows = 2, Cosmetics = 500, Blur = 0, Halo = 1, Effects = 0 },
+            --- Use the shortest permitted preset with optional detail disabled.
+            { Mode = 2, Distance = 3200, Start = 1800, Shadows = 3, Cosmetics = 0, Blur = 0, Halo = 2, Effects = 0 }
+        }
     },
 
     --- Measure server load and protect construction without changing existing property.

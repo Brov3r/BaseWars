@@ -147,6 +147,7 @@ local function calcView(_, ply, pivot, angles, fov, znear, zfar)
     view.angles = Angle(Lerp(t, angles.p, 5), orbit.yaw + (orbit.turn - bias) * t, angles.r * (1 - t))
     view.fov = Lerp(t, fov, 62)
     view.znear, view.zfar = math.min(znear or 3, 3), zfar
+    if BW.Graphics then BW.Graphics:ApplyView(view) end
     return view
 end
 

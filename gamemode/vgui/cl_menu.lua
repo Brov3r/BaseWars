@@ -73,7 +73,8 @@ local function backdrop(w, h)
     -- Derma's blur helper adds a second tint on top of the configured one.
     surface.SetMaterial(blur)
     surface.SetDrawColor(BW.Config.Palette.White)
-    for pass = 1, 2 do
+    local passes = BW.Graphics and BW.Graphics.Values.Blur or 2
+    for pass = 1, passes do
         blur:SetFloat("$blur", pass * 2.5)
         blur:Recompute()
         render.UpdateScreenEffectTexture()
@@ -256,6 +257,12 @@ local function navigationButton(self, parent, item, width, tabID)
     local btn = flatButton(parent)
     local label = fit(item.Label, f.Label, (width - 56) * s)
     if label ~= item.Label then btn:SetTooltip(item.Label) end
+    -- Center the icon and the fitted caption together in tabs. Sidebar rows share a fixed left edge.
+    local offset, contentWidth = math.Round(26 * s)
+    if tabID then
+        surface.SetFont(f.Label)
+        contentWidth = offset + surface.GetTextSize(label)
+    end
     local function selected() return tabID or item.Selected end
     btn.Paint = function(ctrl, w, h)
         local active = selected() == self.Active
@@ -270,9 +277,10 @@ local function navigationButton(self, parent, item, width, tabID)
         elseif ctrl:IsHovered() then
             rect(tabID and c.Hover or c.RowBorder, 0, 0, w, h)
         end
-        icon(item.Icon, 15 * s, h / 2, 16 * s)
+        local left = tabID and math.Round((w - contentWidth) / 2) or 15 * s
+        icon(item.Icon, left, h / 2, 16 * s)
         local ink = active and c.Accent or (ctrl:IsHovered() and BW.Config.Palette.White or c.Muted)
-        caption(label, f.Label, 41 * s, h / 2, ink)
+        caption(label, f.Label, tabID and left + offset or 41 * s, h / 2, ink)
         return true
     end
     btn.DoClick = function()
