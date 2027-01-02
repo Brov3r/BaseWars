@@ -4,8 +4,12 @@
 
 <p align="center">
     <img alt="Garry's Mod" src="https://img.shields.io/badge/Garry%27s%20Mod-gamemode-blue">
-    <img alt="Version" src="https://img.shields.io/badge/version-1.0.0-green">
-    <img alt="License" src="https://img.shields.io/github/license/Brov3r/BaseWars">
+    <a href="https://github.com/Brov3r/BaseWars/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Brov3r/BaseWars?color=green"></a>
+    <a href="https://steamcommunity.com/sharedfiles/filedetails/?id=3868207960"><img alt="Steam Workshop" src="https://img.shields.io/badge/Steam-Workshop-1b2838?logo=steam"></a>
+    <a href="./LICENSE"><img alt="License" src="https://img.shields.io/github/license/Brov3r/BaseWars"></a>
+    <br>
+    <a href="https://github.com/Brov3r/BaseWars/actions/workflows/code-quality.yml"><img alt="Code Quality" src="https://github.com/Brov3r/BaseWars/actions/workflows/code-quality.yml/badge.svg?branch=main"></a>
+    <a href="https://github.com/Brov3r/BaseWars/actions/workflows/localization.yml"><img alt="Localization" src="https://github.com/Brov3r/BaseWars/actions/workflows/localization.yml/badge.svg?branch=main"></a>
 </p>
 
 **BaseWars** is a Garry's Mod gamemode: build a base, defend it and raid your opponents.
