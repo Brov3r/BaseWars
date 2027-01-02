@@ -3004,7 +3004,7 @@ BW.Config = {
         --- A single family keeps the status and ammunition readouts consistent.
         HUD = {
             Family = "Inter",
-            File = "resource/fonts/Inter.ttf",
+            File = "resource/fonts/inter.ttf",
 
             --- Limit the number of registered sizes while supporting small screens through 4K.
             Scales = { 0.75 * 1.15 ^ 2, 1, 1.25, 1.5, 2 }, -- Two 15% increases for the 720p layout.
@@ -3032,7 +3032,7 @@ BW.Config = {
         --- Use one typeface for both the passive feed and the editable chat history.
         ChatBox = {
             Family = "Inter",
-            File = "resource/fonts/Inter.ttf",
+            File = "resource/fonts/inter.ttf",
 
             --- Keep text readable on smaller screens and increase it through 4K.
             Scales = { 0.9, 1, 1.25, 1.5, 2 },
@@ -3059,7 +3059,7 @@ BW.Config = {
         --- Overhead labels use a single font size per line because the 3D camera scales the entire tag.
         NameTag = {
             Family = "Inter",
-            File = "resource/fonts/Inter.ttf",
+            File = "resource/fonts/inter.ttf",
 
             --- Use NameTag.Scale to resize the label in world space.
             Scales = { 1 },
@@ -3080,7 +3080,7 @@ BW.Config = {
         --- Use the scoreboard's light Inter styles for the F4 navigation, lists and forms.
         Menu = {
             Family = "Inter",
-            File = "resource/fonts/Inter.ttf",
+            File = "resource/fonts/inter.ttf",
 
             --- Leave room for both columns on narrow screens and scale controls up through 4K.
             Scales = { 0.6, 0.75, 0.85, 1, 1.25, 1.5, 2 },
@@ -3109,7 +3109,7 @@ BW.Config = {
         --- Scale the Tab roster independently of the F4 menu.
         Scoreboard = {
             Family = "Inter",
-            File = "resource/fonts/Inter.ttf",
+            File = "resource/fonts/inter.ttf",
 
             --- Keep the columns legible on small screens and match the row height on larger displays.
             Scales = { 0.7, 0.85, 1, 1.25, 1.5, 2 },
@@ -3128,7 +3128,7 @@ BW.Config = {
         --- Notification cards use a bold heading above a lighter, multiline message.
         Notify = {
             Family = "Inter",
-            File = "resource/fonts/Inter.ttf",
+            File = "resource/fonts/inter.ttf",
 
             --- Keep the original card dimensions and type sizes on small screens.
             Scales = { 1 },
