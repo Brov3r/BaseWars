@@ -1,0 +1,30 @@
+name: Localization
+
+on:
+  push:
+    branches: ['**']
+    paths: &paths
+      - 'content/resource/localization/**'
+      - 'gamemode/sh_config.lua'
+      - 'gamemode/sh_localization.lua'
+      - '.github/scripts/check_localization.py'
+      - '.github/scripts/lua_data.py'
+      - '.github/workflows/localization.yml'
+  pull_request:
+    paths: *paths
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  translations:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Validate dictionaries against BW.Config.Text and English
+        run: python3 .github/scripts/check_localization.py

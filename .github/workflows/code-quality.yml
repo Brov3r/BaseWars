@@ -1,0 +1,49 @@
+name: Code Quality
+
+on:
+  push:
+    branches: ['**']
+    paths: &paths
+      - 'gamemode/**'
+      - 'entities/**'
+      - 'content/**'
+      - '.luacheckrc'
+      - '.github/scripts/**'
+      - '.github/workflows/code-quality.yml'
+  pull_request:
+    paths: *paths
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Install LuaJIT and Luacheck
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends luajit
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 https://github.com/lunarmodules/luacheck/releases/download/v1.2.0/luacheck -o luacheck
+          echo 'd68da17fca0697d9e2fb04201f3884abd259fa558b3a449bccaed47f1390defc  luacheck' | sha256sum --check
+          chmod +x luacheck
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+
+      - name: Compile Lua sources without running them
+        shell: bash
+        run: |
+          git ls-files 'gamemode/*.lua' 'entities/*.lua' |
+            luajit -e 'for file in io.lines() do assert(loadfile(file)) end'
+
+      - name: Check client and server modules
+        run: python3 .github/scripts/check_modules.py
+
+      - name: Check globals and source conventions
+        run: python3 .github/scripts/check_quality.py
